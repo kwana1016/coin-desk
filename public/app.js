@@ -1284,7 +1284,8 @@
     }
     const avg = (a, i0, i1) => { const v = a.slice(i0, i1).filter(x => x != null); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
     const L = S.N - 1; // 마지막 칸 = 이번 달(진행 중) → 비교는 끝난 달 3개로
-    ser.forEach(s => { s.now = avg(s.sh, L - 3, L); s.y1 = avg(s.sh, L - 15, L - 12); s.y2 = avg(s.sh, 0, 3); s.d1 = s.now != null && s.y1 != null ? s.now - s.y1 : null; s.d2 = s.now != null && s.y2 != null ? s.now - s.y2 : null; });
+    const none = (a, i0, i1) => a.slice(i0, i1).every(x => !(x > 0));
+    ser.forEach(s => { s.nb1 = none(s.v, L - 15, L - 12); s.nb2 = none(s.v, 0, 3); s.now = avg(s.sh, L - 3, L); s.y1 = avg(s.sh, L - 15, L - 12); s.y2 = avg(s.sh, 0, 3); s.d1 = s.now != null && s.y1 != null ? s.now - s.y1 : null; s.d2 = s.now != null && s.y2 != null ? s.now - s.y2 : null; });
     // 1위가 바뀐 횟수 (기타 제외)
     let lead = null, flips = 0, leaders = [];
     for (let i = 0; i < S.N; i++) {
@@ -1348,7 +1349,7 @@
     const legend = `<div class="msh-leg">${D.ser.map(s => `<span${s.etc ? ` title="${esc(s.etc.join(", "))}"` : ""}><i class="sw s${s.slot}"></i>${esc(s.name)}</span>`).join("")}</div>`;
     const table = `<div class="msh-tbl" role="table" aria-label="${esc(met)} 점유율 표">
       <div class="msh-r msh-h" role="row"><span role="columnheader">코인</span><span role="columnheader">2년 전</span><span role="columnheader">1년 전</span><span role="columnheader">최근 3달</span><span role="columnheader">1년 변화</span></div>
-      ${D.ser.slice().sort((a, b) => (b.now ?? -1) - (a.now ?? -1)).map(s => `<div class="msh-r" role="row"><span role="cell"><i class="sw s${s.slot}"></i>${s.slot ? `<a href="/rank/${encodeURIComponent(s.id)}">${esc(s.name)}</a>` : esc(s.name)}</span><span class="num" role="cell">${sh1(s.y2)}</span><span class="num" role="cell">${sh1(s.y1)}</span><span class="num" role="cell"><b>${sh1(s.now)}</b></span><span class="num ${s.d1 > 0.5 ? "rise" : s.d1 < -0.5 ? "fall" : ""}" role="cell">${ppP(s.d1)}</span></div>`).join("")}</div>`;
+      ${D.ser.slice().sort((a, b) => (b.now ?? -1) - (a.now ?? -1)).map(s => `<div class="msh-r" role="row"><span role="cell"><i class="sw s${s.slot}"></i>${s.slot ? `<a href="/rank/${encodeURIComponent(s.id)}">${esc(s.name)}</a>` : esc(s.name)}</span><span class="num" role="cell">${s.nb2 && s.y2 != null ? '<span class="tiny muted">없음</span>' : sh1(s.y2)}</span><span class="num" role="cell">${s.nb1 && s.y1 != null ? '<span class="tiny muted">없음</span>' : sh1(s.y1)}</span><span class="num" role="cell"><b>${sh1(s.now)}</b></span><span class="num ${s.d1 > 0.5 ? "rise" : s.d1 < -0.5 ? "fall" : ""}" role="cell">${ppP(s.d1)}</span></div>`).join("")}</div>`;
     return { D, met, html: `${say.length ? `<p class="small msh-say">${say.join(" ")}</p>` : ""}${legend}${shareChart(S, D, met)}${table}` };
   }
   // 모든 섹터에서 1년 사이 점유율(수수료)이 가장 많이 변한 코인
@@ -1357,7 +1358,7 @@
     for (const sec of Object.keys(S.secs)) shareSeries(S, sec, "F").ser.forEach(s => { if (s.slot && s.d1 != null && s.y1 != null) all.push({ ...s, sec }); });
     if (all.length < 4) return "";
     const up = all.slice().sort((a, b) => b.d1 - a.d1).filter(s => s.d1 > 1).slice(0, 5), dn = all.slice().sort((a, b) => a.d1 - b.d1).filter(s => s.d1 < -1).slice(0, 5);
-    const li = s => `<li><button type="button" class="linkbtn" data-shsec="${esc(s.sec)}">${esc(s.name)}</button> <span class="tiny muted">${esc(secName[s.sec] || s.sec)}</span> <span class="num small">${sh1(s.y1)} → ${sh1(s.now)}</span> <b class="num small ${s.d1 > 0 ? "rise" : "fall"}">${ppP(s.d1)}</b></li>`;
+    const li = s => `<li><button type="button" class="linkbtn" data-shsec="${esc(s.sec)}">${esc(s.name)}</button> <span class="tiny muted">${esc(secName[s.sec] || s.sec)}</span> <span class="num small">${s.nb1 ? '<span class="tag">새로 등장</span>' : sh1(s.y1)} → ${sh1(s.now)}</span> <b class="num small ${s.d1 > 0 ? "rise" : "fall"}">${ppP(s.d1)}</b></li>`;
     return `<div class="mdiv"><div><div class="mini-h">섹터 안에서 가장 많이 큰 코인</div>${up.length ? `<ul>${up.map(li).join("")}</ul>` : '<div class="small muted">아직 없어요.</div>'}</div>
       <div><div class="mini-h">섹터 안에서 가장 많이 준 코인</div>${dn.length ? `<ul>${dn.map(li).join("")}</ul>` : '<div class="small muted">아직 없어요.</div>'}</div></div>`;
   }
@@ -1406,7 +1407,7 @@
           <div id="msh-body"></div>
           ${SH.full < SH.total ? `<p class="small muted">24개월 기록을 받는 중이에요 (${SH.full}개 / ${SH.total}개). 다 모이기 전엔 앞쪽 달이 비어 보일 수 있어요.</p>` : ""}
           <p class="legend">같은 섹터에서 이 사이트가 추적하는 코인(DefiLlama 수수료 데이터가 있는 코인)끼리 달마다 하루 평균 수수료(또는 위에서 고른 매출·보유자 몫)를 나눈 비율이에요 — 섹터 전체 시장 점유율과는 다를 수 있어요. 최근 12달 수수료가 큰 6개만 선으로 그리고 나머지는 '기타'로 묶었어요. 기록이 있는 코인이 2개 이하인 달은 비워 뒀어요. '최근 3달'은 이번 달(진행 중)을 뺀 끝난 3달 평균, '1년 전'·'2년 전'은 같은 3달 길이의 평균이에요.</p></div>
-        ${SHM ? `<div class="panel">${SHM}<p class="legend">섹터 안 수수료 점유율의 1년 변화(최근 끝난 3달 vs 1년 전 같은 3달)예요. 이름을 누르면 그 섹터 그래프로 바뀌어요.</p></div>` : ""}</section>` : ""}
+        ${SHM ? `<div class="panel">${SHM}<p class="legend">섹터 안 수수료 점유율의 1년 변화(최근 끝난 3달 vs 1년 전 같은 3달)예요. '새로 등장'은 1년 전엔 수수료 기록이 없던 코인(그사이 출시됐거나 DefiLlama가 집계를 시작함)이에요. 코인이 2~3개뿐인 섹터는 한 코인이 늘면 다른 코인이 그만큼 줄어 크게 흔들려요. 이름을 누르면 그 섹터 그래프로 바뀌어요.</p></div>` : ""}</section>` : ""}
       <section class="section"><div class="sec-head"><h2>돈이 토큰에 돌아오는 방식 ${tq("arch")}</h2><span class="sub">같은 수수료라도 구조에 따라 토큰 가치가 달라요</span></div>
         <div class="march">${archCount.map(([k, list]) => `<div class="panel"><b>${ARCH[k][0]}</b> <span class="num muted">${list.length}개</span><p class="small muted">${esc(ARCH[k][1])}</p><div class="small">${list.sort((a, b) => b.F - a.F).slice(0, 4).map(r => esc(r.c.b.ko || r.sym)).join(" · ") || "-"}</div></div>`).join("")}</div></section>
       <section class="section" id="m-map-s"><div class="sec-head"><h2>싸고 성장하는 코인 지도</h2><span class="sub">보유자 몫이 있는 코인만 · 점에 올리면 자세히</span></div>
