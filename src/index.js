@@ -87,6 +87,8 @@ async function api(url, env, ctx) {
   if (p === "/api/sectors") return json(await apiSectors(db));
   if (p === "/api/perf") return json(await apiPerf(db));
   if (p === "/api/feehist") return json(await apiFeeHist(db));
+  // 수수료 흐름 한 칸 실행 (cron과 같은 규칙: 받을 때가 된 코인 2개만, 없으면 아무것도 안 함)
+  if (p === "/api/feehist-now") return new Response(JSON.stringify({ ran: await watchFeeHist(env) }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   if (p === "/api/radar") return json(await apiRadar(db));
   // 내러티브 레이더 한 칸 실행 (cron과 같은 규칙: 할 때가 된 일만 하고, 아니면 아무것도 안 함)
   if (p === "/api/radar-now") return new Response(JSON.stringify(await watchRadar(env)), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });

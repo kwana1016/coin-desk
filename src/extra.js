@@ -145,9 +145,10 @@ export async function watchUnlocks(env, now = Date.now()) {
   return true;
 }
 
-// ── 수수료 12개월 흐름 (DefiLlama 일별 차트 → 달마다 하루 평균) ──
-// kv 'feehist' = {t, m: {심볼: [첫 달(YYYYMM), [수수료 하루 평균 ×13달], [매출 ×13], [보유자 몫 ×13], 받은 시각]}} — 마지막 칸은 이번 달(진행 중), 데이터가 없는 달은 null
-// 일주일마다 갱신, 한 번에 코인 2개(요청 6개). 수수료가 큰 코인부터. 응답 전체를 JSON으로 풀지 않고 totalDataChart 끝부분(최근 약 400일)만 정규식으로 읽는다.
+// ── 수수료 24개월 흐름 (DefiLlama 일별 차트 → 달마다 하루 평균) ──
+// kv 'feehist' = {t, m: {심볼: [첫 달(YYYYMM), [수수료 하루 평균 ×25달], [매출 ×25], [보유자 몫 ×25], 받은 시각]}} — 마지막 칸은 이번 달(진행 중), 데이터가 없는 달은 null
+//   (2026-11까지는 13달이었음 — 화면은 끝 13칸을 12개월 흐름에, 25칸 전체를 섹터 점유율 추이에 씀. 13달짜리 기록은 먼저 다시 받음)
+// 일주일마다 갱신, 한 번에 코인 2개(요청 6개). 수수료가 큰 코인부터. 응답 전체를 JSON으로 풀지 않고 totalDataChart 끝부분(최근 약 2년)만 정규식으로 읽는다.
 // 다른 일이 쉬는 칸(언락 쉬는 중 8분 · 바이낸스 목록이 신선한 23분 · 성적표를 이미 찍은 38분)에서 돈다.
 const HIST_TYPES = ["dailyFees", "dailyRevenue", "dailyHoldersRevenue"];
 async function llChart(slug, dataType, from) {
@@ -157,7 +158,7 @@ async function llChart(slug, dataType, from) {
   const t = await r.text();
   const i = t.indexOf('"totalDataChart":['); if (i < 0 || t[i + 18] === "]") return [];
   const j = t.indexOf("]]", i); if (j < 0) return [];
-  const seg = t.slice(Math.max(i + 18, j - 24000), j + 1);
+  const seg = t.slice(Math.max(i + 18, j - 48000), j + 1);
   const out = [], re = /\[(\d{9,13}),(-?[0-9.eE+-]+|null)\]/g; let m;
   while ((m = re.exec(seg))) { let ts = Number(m[1]); if (ts < 1e12) ts *= 1000; if (ts >= from && m[2] !== "null") out.push([ts, Number(m[2])]); }
   return out;
@@ -174,17 +175,18 @@ export async function watchFeeHist(env, now = Date.now()) {
   const fees = (parse(fq && fq.v, {}).m) || {};
   const F = s => { const f = fees[s]; return f ? Math.max(Number(f[0]) || 0, (Number(f[2]) || 0) / 12) : -1; };
   // 수수료 데이터가 확인된 코인만 (DefiLlama 이름이 틀려 비어 있는 코인은 건너뜀)
-  const due = (bq.results || []).filter(r => F(r.sym) > 0 && (!cur.m[r.sym] || now - (cur.m[r.sym][4] || 0) > 7 * DAY))
-    .sort((a, b) => (cur.m[a.sym] ? 1 : 0) - (cur.m[b.sym] ? 1 : 0) || F(b.sym) - F(a.sym)).slice(0, 2);
+  const MO = 24, short = s => ((cur.m[s] || [])[1] || []).length < MO + 1 && (cur.m[s] || [])[1] != null;
+  const due = (bq.results || []).filter(r => F(r.sym) > 0 && (!cur.m[r.sym] || short(r.sym) || now - (cur.m[r.sym][4] || 0) > 7 * DAY))
+    .sort((a, b) => (cur.m[a.sym] ? 1 : 0) - (cur.m[b.sym] ? 1 : 0) || (short(b.sym) ? 1 : 0) - (short(a.sym) ? 1 : 0) || F(b.sym) - F(a.sym)).slice(0, 2);
   if (!due.length) return false;
-  const m0 = ym(now) - 12, d0 = new Date(now), from = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - 12, 1);
+  const m0 = ym(now) - MO, d0 = new Date(now), from = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - MO, 1);
   const res = await Promise.all(due.map(async r => {
     const ser = [];
     for (const dt of HIST_TYPES) {
       let pts = null; try { pts = await llChart(r.ll, dt, from); } catch (e) {}
       if (!pts) { ser.push(null); continue; }
-      const sum = Array(13).fill(0), cnt = Array(13).fill(0);
-      for (const [ts, v] of pts) { const k = ym(ts) - m0; if (k >= 0 && k < 13 && isFinite(v)) { sum[k] += v; cnt[k]++; } }
+      const sum = Array(MO + 1).fill(0), cnt = Array(MO + 1).fill(0);
+      for (const [ts, v] of pts) { const k = ym(ts) - m0; if (k >= 0 && k <= MO && isFinite(v)) { sum[k] += v; cnt[k]++; } }
       ser.push(cnt.some(Boolean) ? sum.map((s, k) => cnt[k] ? Number((s / cnt[k]).toPrecision(3)) : null) : null);
     }
     return [r.sym, ser];

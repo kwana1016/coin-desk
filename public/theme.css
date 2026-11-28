@@ -738,3 +738,38 @@ table.peer tr.me td.mn a{color:var(--accent)}
 .rd-xtk>div:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .rd-xn{margin:2px 0 6px;padding-left:18px;display:flex;flex-direction:column;gap:4px;word-break:keep-all}
 @media (max-width:640px){.rd-xt{grid-template-columns:1fr}}
+/* 섹터 안 점유율 24개월 (/money #m-share) — 범주 색 6개(검증: 밝은·어두운 화면 모두 인접 CVD ΔE≥10), '기타'는 회색 점선. 밝은 화면 대비가 낮은 색이 있어 끝점 직접 라벨 + 표를 함께 둠 */
+:root{--sh1:#257de0;--sh2:#f47230;--sh3:#00b894;--sh4:#f2a600;--sh5:#ee7fac;--sh6:#008a17;--sh0:#8a93a3}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--sh1:#338ced;--sh2:#e76624;--sh3:#00a888;--sh4:#d28e05;--sh5:#e24d8b;--sh6:#0aac23;--sh0:#6c7585}}
+:root[data-theme="dark"]{--sh1:#338ced;--sh2:#e76624;--sh3:#00a888;--sh4:#d28e05;--sh5:#e24d8b;--sh6:#0aac23;--sh0:#6c7585}
+.msh-ctl{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:10px}
+.msh-say{margin:0 0 8px;word-break:keep-all}
+.msh-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin-bottom:6px}
+.msh-leg span{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:12px;height:3px;border-radius:2px;background:var(--sh0);flex:none;vertical-align:middle}
+.sw.s1{background:var(--sh1)} .sw.s2{background:var(--sh2)} .sw.s3{background:var(--sh3)} .sw.s4{background:var(--sh4)} .sw.s5{background:var(--sh5)} .sw.s6{background:var(--sh6)}
+.sw.s0{background:repeating-linear-gradient(90deg,var(--sh0) 0 3px,transparent 3px 5px)}
+.msh-chart{margin:2px 0 6px}
+.msh-chart svg{max-height:280px}
+.chart .shl{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke:var(--sh0)}
+.chart .shl.s1{stroke:var(--sh1)} .chart .shl.s2{stroke:var(--sh2)} .chart .shl.s3{stroke:var(--sh3)} .chart .shl.s4{stroke:var(--sh4)} .chart .shl.s5{stroke:var(--sh5)} .chart .shl.s6{stroke:var(--sh6)}
+.chart .shl.etc{stroke-dasharray:4 3}
+.chart .shd{stroke:var(--paper);stroke-width:2;fill:var(--sh0)}
+.chart .shd.s1{fill:var(--sh1)} .chart .shd.s2{fill:var(--sh2)} .chart .shd.s3{fill:var(--sh3)} .chart .shd.s4{fill:var(--sh4)} .chart .shd.s5{fill:var(--sh5)} .chart .shd.s6{fill:var(--sh6)}
+.chart .shlab{fill:var(--ink);font-size:11px;font-family:var(--font-body)}
+.chart .shlab .num{fill:var(--muted)}
+.chart .shc{outline:none}
+.chart .shc:hover .xh,.chart .shc:focus .xh{opacity:1}
+.chart .shc:focus-visible .hit{stroke:var(--accent);stroke-width:1}
+.msh-tip{position:absolute;z-index:5;pointer-events:none;background:var(--paper);border:1px solid var(--line-strong);border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.5;color:var(--ink);box-shadow:0 6px 18px rgba(0,0,0,.12);min-width:190px}
+.msh-tip>b{display:block;font-size:13px;margin-bottom:2px}
+.msh-tr{display:grid;grid-template-columns:14px minmax(0,1fr) auto auto;gap:6px;align-items:center}
+.msh-tr .num.muted{font-size:11px}
+.msh-tbl{display:flex;flex-direction:column;margin-top:6px;font-size:13px}
+.msh-r{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,.8fr));gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.msh-r>span:first-child{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msh-r>span:not(:first-child){text-align:right}
+.msh-h{color:var(--muted);font-size:12px;border-top:0}
+.linkbtn{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.linkbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:520px){.msh-r{grid-template-columns:minmax(0,1.4fr) repeat(4,minmax(0,.75fr));font-size:12px}}

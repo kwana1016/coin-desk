@@ -780,8 +780,14 @@
   }
   // ── 수수료 12개월 흐름 (kv feehist → /api/feehist) ──
   // h = [첫 달 YYYYMM, 수수료[13], 매출[13], 보유자 몫[13], 받은 시각] — 값은 달마다 하루 평균($), 마지막 칸은 이번 달(진행 중)
-  let FHP = null;
-  const feeHist = () => FHP || (FHP = get("/api/feehist").then(d => (d && d.m) || {}).catch(() => ({})));
+  // 2026-11부터 25칸(24개월+이번 달)으로 늘어남 — 아래 12개월 화면들은 끝 13칸만 쓰고(FH), 섹터 점유율 추이는 전체(FHF)를 씀
+  let FHP = null, FHF = {};
+  const fhMonthAdd = (first, k) => { const m = Math.floor(first / 100) * 12 + (first % 100 - 1) + k; return Math.floor(m / 12) * 100 + (m % 12) + 1; };
+  const feeHist = () => FHP || (FHP = get("/api/feehist").then(d => {
+    const m = (d && d.m) || {}, o = {}; FHF = m;
+    for (const [sym, h] of Object.entries(m)) { const L = Array.isArray(h && h[1]) ? h[1].length : 0;
+      o[sym] = L > 13 ? [fhMonthAdd(h[0], L - 13), h[1].slice(-13), h[2] ? h[2].slice(-13) : null, h[3] ? h[3].slice(-13) : null, h[4]] : h; }
+    return o; }).catch(() => ({})));
   const monthOf = (first, i) => { const m0 = (Math.floor(first / 100) * 12) + (first % 100 - 1) + i; return { y: Math.floor(m0 / 12), m: m0 % 12 + 1 }; };
   const avgOf = a => { const v = a.filter(x => x != null && isFinite(x)); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
   function histInfo(h) {
@@ -1149,7 +1155,7 @@
       <a class="panel mteaser" href="/money"><div class="small muted">추적 중인 코인들의 연 수수료 ${krUsd(MM.tot.F)} 가운데 토큰 보유자에게 돌아가는 몫은 ${krUsd(MM.tot.H)}(${pct0(MM.tot.H / MM.tot.F * 100)})예요.</div>
       <div class="mt-list">${top.map((r, i) => `<span><span class="num muted">${i + 1}</span> <b>${esc(r.c.b.ko || r.sym)}</b> <span class="num">${krUsd(r.H)}</span> <span class="tiny muted">수익률 ${pct0(r.yield)}</span></span>`).join("")}</div></a></section>`;
   }
-  function loadMPref() { try { return Object.assign({ sort: "H", t150: false, up: false, major: false, sec: "" }, JSON.parse(localStorage.getItem("moneyPref") || "{}")); } catch (e) { return { sort: "H", t150: false, up: false, major: false, sec: "" }; } }
+  function loadMPref() { const d = { sort: "H", t150: false, up: false, major: false, sec: "", shSec: "", shMet: "F" }; try { return Object.assign(d, JSON.parse(localStorage.getItem("moneyPref") || "{}")); } catch (e) { return d; } }
   function saveMPref(p) { try { localStorage.setItem("moneyPref", JSON.stringify(p)); } catch (e) {} }
   // 실제 코인 하나로 수수료 → 매출 → 보유자 몫을 따라가는 예시
   function moneyExample(MM) {
@@ -1237,6 +1243,124 @@
       ${Object.entries(grp).map(([k, list]) => `<div><b>${esc(k)}</b> <span class="muted">${list.length}개</span><div>${list.map(c => `<a href="/rank/${encodeURIComponent(c.sym)}">${esc(c.b.ko || c.sym)}</a>`).join(" · ")}</div></div>`).join("")}
       <p class="legend">수수료가 없다고 나쁜 코인은 아니에요(비트코인처럼 화폐로 보유되는 코인, 밈처럼 관심이 가치인 코인). 다만 이 페이지의 '돈 버는' 기준으로는 잴 수 없어요.</p></div></details>`;
   }
+  // ── 섹터 안 점유율 24개월 (kv feehist 25칸 → FHF) — 같은 섹터 코인끼리 수수료·매출·보유자 몫을 나눠 가진 비율이 달마다 어떻게 바뀌었나 ──
+  const SH_COL = 6, SH_MET = [["F", "수수료"], ["R", "매출"], ["H", "보유자 몫"]];
+  const ymIdx = f => Math.floor(f / 100) * 12 + (f % 100 - 1);
+  const ppP = x => x == null || !isFinite(x) ? "-" : (x > 0 ? "+" : "") + x.toFixed(Math.abs(x) >= 10 ? 0 : 1) + "%p";
+  const sh1 = x => x == null || !isFinite(x) ? "-" : (x >= 10 ? x.toFixed(0) : x.toFixed(1)) + "%";
+  function shareModel(MM) {
+    let end = -1;
+    for (const h of Object.values(FHF)) if (h && Array.isArray(h[1])) end = Math.max(end, ymIdx(h[0]) + h[1].length - 1);
+    if (end < 0) return null;
+    const N = 25, start = end - N + 1;
+    // undefined = 기록을 받은 범위보다 앞(옛 13달 형식 등 — 그 달은 비교 불가), null = 그 달 기록 없음(출시 전 등)
+    const at = (h, k, mi) => { const a = h && h[k]; if (!Array.isArray(a)) return null; const i = mi - ymIdx(h[0]); if (i < 0) return undefined; return i < a.length && a[i] != null && isFinite(a[i]) ? a[i] : null; };
+    const by = {};
+    MM.rows.forEach(r => { const h = FHF[r.sym]; if (h && Array.isArray(h[1]) && !r.noScore) (by[r.sec] = by[r.sec] || []).push({ r, h }); });
+    const secs = {};
+    for (const [sec, list] of Object.entries(by)) {
+      if (list.length < 2) continue;
+      // 선·색 순서는 최근 12달 수수료 합이 큰 순으로 고정 — 지표를 바꿔도 같은 코인은 같은 색
+      list.forEach(x => { let s = 0; for (let mi = end - 12; mi < end; mi++) s += at(x.h, 1, mi) || 0; x.f12 = s; });
+      secs[sec] = list.sort((a, b) => b.f12 - a.f12);
+    }
+    const full = Object.values(FHF).filter(h => h && Array.isArray(h[1]) && h[1].length >= N).length;
+    return { N, start, end, at, secs, full, total: Object.keys(FHF).length,
+      months: Array.from({ length: N }, (_, i) => { const m = start + i; return { y: Math.floor(m / 12), m: m % 12 + 1 }; }) };
+  }
+  function shareSeries(S, sec, key) {
+    const k = { F: 1, R: 2, H: 3 }[key], list = S.secs[sec] || [], top = list.slice(0, SH_COL), rest = list.slice(SH_COL);
+    const ser = top.map((x, i) => ({ id: x.r.sym, name: x.r.c.b.ko || x.r.sym, sym: x.r.sym, slot: i + 1, v: [], sh: [] }));
+    if (rest.length) ser.push({ id: "_etc", name: `기타 ${rest.length}개`, sym: "기타", slot: 0, v: [], sh: [], etc: rest.map(x => x.r.c.b.ko || x.r.sym) });
+    const tot = [];
+    for (let i = 0; i < S.N; i++) {
+      const mi = S.start + i, vals = top.map(x => S.at(x.h, k, mi)), rv = rest.map(x => S.at(x.h, k, mi));
+      const unknown = vals.includes(undefined) || rv.includes(undefined);
+      if (rest.length) { const r2 = rv.filter(v => v != null); vals.push(r2.length ? r2.reduce((a, b) => a + b, 0) : null); }
+      const pos = vals.filter(v => v > 0), T = pos.reduce((a, b) => a + b, 0);
+      // 기록이 있는 코인이 2개 이상인 달만 점유율을 그림 (하나뿐이면 100%가 돼서 착시). 아직 24개월 기록을 못 받은 코인이 있는 달도 비움
+      const ok = !unknown && pos.length >= 2 && T > 0; tot.push(ok ? T : null);
+      vals.forEach((v, j) => { ser[j].v.push(v ?? null); ser[j].sh.push(ok ? (v > 0 ? v / T * 100 : 0) : null); });
+    }
+    const avg = (a, i0, i1) => { const v = a.slice(i0, i1).filter(x => x != null); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+    const L = S.N - 1; // 마지막 칸 = 이번 달(진행 중) → 비교는 끝난 달 3개로
+    ser.forEach(s => { s.now = avg(s.sh, L - 3, L); s.y1 = avg(s.sh, L - 15, L - 12); s.y2 = avg(s.sh, 0, 3); s.d1 = s.now != null && s.y1 != null ? s.now - s.y1 : null; s.d2 = s.now != null && s.y2 != null ? s.now - s.y2 : null; });
+    // 1위가 바뀐 횟수 (기타 제외)
+    let lead = null, flips = 0, leaders = [];
+    for (let i = 0; i < S.N; i++) {
+      const c = ser.filter(s => s.slot && s.sh[i] != null).sort((a, b) => b.sh[i] - a.sh[i])[0];
+      if (!c || c.sh[i] <= 0) continue; if (lead && c.id !== lead) flips++; if (c.id !== lead) leaders.push(c); lead = c.id;
+    }
+    return { ser, tot, flips, leaders, valid: tot.filter(v => v != null).length };
+  }
+  function shareChart(S, D, metLabel) {
+    const W = Math.round(Math.min(700, Math.max(320, (window.innerWidth || 700) - 64))), narrow = W < 480;
+    const Ht = narrow ? 230 : 260, L = 34, R = narrow ? 52 : 70, T = 10, B = 24, pw = W - L - R, ph = Ht - T - B;
+    const mx = Math.max(5, ...D.ser.flatMap(s => s.sh.filter(v => v != null))), top = [25, 50, 75, 100].find(v => v >= mx) || 100, step = top <= 50 ? 10 : 25;
+    const X = i => L + i / (S.N - 1) * pw, Y = v => T + (1 - v / top) * ph;
+    let g = "";
+    for (let v = 0; v <= top + 0.001; v += step) g += `<line class="grid" x1="${L}" x2="${L + pw}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="axis" x="${L - 5}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${v}%</text>`;
+    let xl = "", ly = null;
+    S.months.forEach((mo, i) => { const every = narrow ? 6 : 3; if ((S.N - 1 - i) % every) return;
+      const t = i === S.N - 1 ? "이번 달" : mo.y !== ly ? String(mo.y).slice(2) + "." + mo.m : mo.m + "월"; ly = mo.y;
+      xl += `<text class="axis" x="${X(i).toFixed(1)}" y="${Ht - 7}" text-anchor="${i === S.N - 1 ? "end" : "middle"}">${t}</text>`; });
+    const path = s => { let d = "", pen = false; s.sh.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + X(i).toFixed(1) + "," + Y(v).toFixed(1); pen = true; }); return d; };
+    const order = D.ser.slice().sort((a, b) => (a.slot ? 7 - a.slot : 0) - (b.slot ? 7 - b.slot : 0)); // 기타 → 6 → … → 1(맨 위)
+    const lines = order.map(s => `<path class="shl s${s.slot}${s.slot ? "" : " etc"}" d="${path(s)}"/>`).join("");
+    // 끝점·직접 라벨 (겹치지 않게 밀어냄)
+    // 직접 라벨은 골라서: 끝 점유율이 3% 이상이거나 상위 3개, 최대 5개 (나머지는 범례·표·툴팁으로)
+    const ends0 = D.ser.map(s => { let i = s.sh.length - 1; while (i >= 0 && s.sh[i] == null) i--; return i < 0 ? null : { s, i, y: Y(s.sh[i]) }; }).filter(Boolean);
+    const dots = ends0.map(e => `<circle class="shd s${e.s.slot}" cx="${X(e.i).toFixed(1)}" cy="${e.y.toFixed(1)}" r="3.5"/>`).join("");
+    const ends = ends0.slice().sort((a, b) => b.s.sh[b.i] - a.s.sh[a.i]).filter((e, k) => k < 3 || e.s.sh[e.i] >= 3).slice(0, 5).sort((a, b) => a.y - b.y);
+    for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 12) ends[k].ly = (ends[k - 1].ly ?? ends[k - 1].y) + 12;
+    ends.forEach(e => { e.ly = Math.min(Ht - B, e.ly ?? e.y); });
+    for (let k = ends.length - 2; k >= 0; k--) if (ends[k + 1].ly - ends[k].ly < 12) ends[k].ly = ends[k + 1].ly - 12;
+    const labs = ends.map(e => `<text class="shlab" x="${(X(e.i) + 7).toFixed(1)}" y="${(e.ly + 4).toFixed(1)}">${esc(narrow ? e.s.sym.slice(0, 6) : e.s.sym)} <tspan class="num">${sh1(e.s.sh[e.i])}</tspan></text>`).join("");
+    // 달마다 hover 칸 + 세로 기준선
+    const bw = pw / (S.N - 1);
+    const hits = S.months.map((mo, i) => `<g class="shc" tabindex="0" data-i="${i}"><rect class="hit" x="${(X(i) - bw / 2).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${ph}"/><line class="xh" x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${T}" y2="${T + ph}"/></g>`).join("");
+    return `<div class="chart msh-chart"><svg viewBox="0 0 ${W} ${Ht}" role="img" aria-label="${esc(`섹터 안 ${metLabel} 점유율, 최근 24개월 — 아래 표에 같은 내용`)}">${g}${xl}${lines}${dots}${labs}${hits}</svg><div class="msh-tip" hidden></div></div>`;
+  }
+  function shareBind(root, S, D, metLabel) {
+    const tip = root.querySelector(".msh-tip"); if (!tip) return;
+    const show = (el, ev) => {
+      const i = +el.dataset.i, mo = S.months[i], rows = D.ser.filter(s => s.sh[i] != null).sort((a, b) => b.sh[i] - a.sh[i]);
+      tip.innerHTML = `<b>${mo.y}년 ${mo.m}월${i === S.N - 1 ? " (진행 중)" : ""}</b>` + (rows.length ? rows.map(s => `<div class="msh-tr"><i class="sw s${s.slot}"></i><span>${esc(s.name)}</span><b class="num">${sh1(s.sh[i])}</b><span class="num muted">${s.v[i] != null ? krUsd(s.v[i] * 30) : "기록 없음"}</span></div>`).join("") : `<div class="muted">기록이 있는 코인이 1개 이하라 점유율을 안 그렸어요</div>`)
+        + `<div class="muted">섹터 합계 한 달 ${metLabel} ${D.tot[i] != null ? krUsd(D.tot[i] * 30) : "-"}</div>`;
+      tip.hidden = false; const rb = root.getBoundingClientRect(), eb = el.getBoundingClientRect();
+      let x = (ev && ev.clientX != null ? ev.clientX : eb.left + eb.width / 2) - rb.left + 14, y = (ev && ev.clientY != null ? ev.clientY : eb.top + 20) - rb.top + 10;
+      if (x + tip.offsetWidth > rb.width - 4) x = x - tip.offsetWidth - 28; tip.style.left = Math.max(4, x) + "px"; tip.style.top = Math.max(0, Math.min(y, rb.height - tip.offsetHeight - 4)) + "px";
+    };
+    root.querySelectorAll(".shc").forEach(el => { el.addEventListener("pointermove", e => show(el, e)); el.addEventListener("focus", () => show(el));
+      el.addEventListener("pointerleave", () => { tip.hidden = true; }); el.addEventListener("blur", () => { tip.hidden = true; }); });
+  }
+  function shareBody(S, sec, key, secName) {
+    const met = (SH_MET.find(m => m[0] === key) || SH_MET[0])[1], D = shareSeries(S, sec, key);
+    if (D.valid < 3) return { html: `<div class="small muted">${esc(secName[sec] || sec)} 섹터는 ${met} 기록이 있는 코인이 2개 이상인 달이 부족해요${key !== "F" ? " — 수수료로 바꿔 보세요" : ""}.</div>` };
+    const real = D.ser.filter(s => s.slot);
+    const up = real.filter(s => s.d1 != null).sort((a, b) => b.d1 - a.d1)[0], dn = real.filter(s => s.d1 != null).sort((a, b) => a.d1 - b.d1)[0];
+    const lead = real.filter(s => s.now != null).sort((a, b) => b.now - a.now)[0];
+    const say = [];
+    if (lead) say.push(`지금 ${met} 1위는 <b>${esc(lead.name)}</b>(최근 3달 ${sh1(lead.now)})예요.`);
+    if (up && up.d1 > 1) say.push(`1년 사이 가장 많이 큰 곳은 <b>${esc(up.name)}</b> <b class="num rise">${ppP(up.d1)}</b>${dn && dn.d1 < -1 && dn !== up ? `, 가장 많이 준 곳은 <b>${esc(dn.name)}</b> <b class="num fall">${ppP(dn.d1)}</b>` : ""}이에요.`);
+    if (D.flips) say.push(`24개월 동안 1위가 <b>${D.flips}번</b> 바뀌었어요${D.leaders.length > 1 ? ` (${D.leaders.slice(-4).map(s => esc(s.name)).join(" → ")})` : ""}.`);
+    else if (lead) say.push("24개월 내내 1위가 같았어요.");
+    const legend = `<div class="msh-leg">${D.ser.map(s => `<span${s.etc ? ` title="${esc(s.etc.join(", "))}"` : ""}><i class="sw s${s.slot}"></i>${esc(s.name)}</span>`).join("")}</div>`;
+    const table = `<div class="msh-tbl" role="table" aria-label="${esc(met)} 점유율 표">
+      <div class="msh-r msh-h" role="row"><span role="columnheader">코인</span><span role="columnheader">2년 전</span><span role="columnheader">1년 전</span><span role="columnheader">최근 3달</span><span role="columnheader">1년 변화</span></div>
+      ${D.ser.slice().sort((a, b) => (b.now ?? -1) - (a.now ?? -1)).map(s => `<div class="msh-r" role="row"><span role="cell"><i class="sw s${s.slot}"></i>${s.slot ? `<a href="/rank/${encodeURIComponent(s.id)}">${esc(s.name)}</a>` : esc(s.name)}</span><span class="num" role="cell">${sh1(s.y2)}</span><span class="num" role="cell">${sh1(s.y1)}</span><span class="num" role="cell"><b>${sh1(s.now)}</b></span><span class="num ${s.d1 > 0.5 ? "rise" : s.d1 < -0.5 ? "fall" : ""}" role="cell">${ppP(s.d1)}</span></div>`).join("")}</div>`;
+    return { D, met, html: `${say.length ? `<p class="small msh-say">${say.join(" ")}</p>` : ""}${legend}${shareChart(S, D, met)}${table}` };
+  }
+  // 모든 섹터에서 1년 사이 점유율(수수료)이 가장 많이 변한 코인
+  function shareMovers(S, secName) {
+    const all = [];
+    for (const sec of Object.keys(S.secs)) shareSeries(S, sec, "F").ser.forEach(s => { if (s.slot && s.d1 != null && s.y1 != null) all.push({ ...s, sec }); });
+    if (all.length < 4) return "";
+    const up = all.slice().sort((a, b) => b.d1 - a.d1).filter(s => s.d1 > 1).slice(0, 5), dn = all.slice().sort((a, b) => a.d1 - b.d1).filter(s => s.d1 < -1).slice(0, 5);
+    const li = s => `<li><button type="button" class="linkbtn" data-shsec="${esc(s.sec)}">${esc(s.name)}</button> <span class="tiny muted">${esc(secName[s.sec] || s.sec)}</span> <span class="num small">${sh1(s.y1)} → ${sh1(s.now)}</span> <b class="num small ${s.d1 > 0 ? "rise" : "fall"}">${ppP(s.d1)}</b></li>`;
+    return `<div class="mdiv"><div><div class="mini-h">섹터 안에서 가장 많이 큰 코인</div>${up.length ? `<ul>${up.map(li).join("")}</ul>` : '<div class="small muted">아직 없어요.</div>'}</div>
+      <div><div class="mini-h">섹터 안에서 가장 많이 준 코인</div>${dn.length ? `<ul>${dn.map(li).join("")}</ul>` : '<div class="small muted">아직 없어요.</div>'}</div></div>`;
+  }
   async function moneyPage() {
     nav("money"); setTitle("돈 버는 코인"); bindTerms();
     const [d, FH] = await Promise.all([get("/api/sectors"), feeHist()]);
@@ -1248,12 +1372,15 @@
     const vault = MM.rows.filter(r => (r.arch === "vault" || (r.arch === "mix" && r.payout < 0.35)) && r.R > 0 && r.mcap && !r.c.b.core).filter(r => r.ryield >= 1).sort((a, b) => b.ryield - a.ryield).slice(0, 8);
     const archCount = Object.keys(ARCH).map(k => [k, MM.rows.filter(r => r.arch === k)]);
     const pref = loadMPref(); if (!MONEY_SORTS.some(x => x[0] === pref.sort)) pref.sort = "H";
+    let SHM = ""; const SH = (() => { try { const S = shareModel(MM); return S && Object.keys(S.secs).length ? S : null; } catch (e) { console.error(e); return null; } })();
+    if (SH) try { SHM = shareMovers(SH, secName); } catch (e) { console.error(e); }
     main().innerHTML = `<header class="head"><div class="eyebrow">돈 버는 코인</div><h1>웹3에서 실제로 돈을 버는 곳</h1>
       <p class="lead">스마트폰 시대의 돈은 결국 사람들이 매일 쓰는 앱이 벌었어요. 웹3도 같다고 보면, 봐야 할 건 세 가지예요 — <b>사람들이 실제로 돈을 내는가</b>(수수료), <b>그 돈을 프로토콜이 가져가는가</b>(매출), <b>그게 토큰을 가진 사람에게 돌아오는가</b>(보유자 몫).</p>
       <div class="stamp">DefiLlama 수수료·매출·보유자 수익${M.feesAt ? ` · ${kst(M.feesAt)}` : ""} · 시세 코인마켓캡 · 모든 금액은 1년치로 환산 ${tq("ann")}</div></header>
       <section class="mguide panel"><div class="mini-h">처음이라면 이렇게 읽어요</div>
         <ol><li><b>가게로 생각해요.</b> 코인(프로토콜)은 가게, 사용자는 손님, 토큰 보유자는 주주예요. 손님이 많이 와도(수수료) 주주에게 배당이 없으면(보유자 몫 0) 주식(토큰)값이 오를 이유가 약해요.</li>
           <li><b><a href="#m-cmp">순위 비교</a></b>에서 "많이 쓰이는 곳"과 "많이 돌려주는 곳"이 얼마나 다른지 봐요.</li>
+          <li><b><a href="#m-share">섹터 안 점유율</a></b>에서 같은 섹터 경쟁 코인 중 누가 커지고 있는지 봐요.</li>
           <li><b><a href="#m-map-s">지도</a></b>의 왼쪽 위 칸(싸고 성장하는 곳)에 있는 코인을 찾아요.</li>
           <li><b><a href="#m-list-s">코인별 보기</a></b>에서 줄을 펼쳐 '주의할 점'(언락·유통 비율)까지 확인해요. 모르는 말은 <span class="tq-demo">?</span>를 누르면 풀이가 나와요.</li></ol></section>
       ${moneyExample(MM)}
@@ -1273,6 +1400,13 @@
       <section class="section"><div class="sec-head"><h2>돈이 어디서 나오나 — 섹터별</h2><span class="sub">막대에 손가락·마우스를 올리면 자세히</span></div>
         <div class="panel mwrap" id="m-sec">${moneySecChart(MM, secName)}
         <p class="legend">한 막대 안에서 연한 부분이 사용자가 낸 수수료 전체 ${tq("fee")}, 중간이 프로토콜 매출 ${tq("rev")}, 진한 부분이 토큰 보유자에게 간 몫 ${tq("hold")}이에요. 수수료가 커도 진한 부분이 작으면 그 섹터는 "쓰이긴 하는데 토큰엔 돈이 잘 안 오는" 곳이에요.</p></div></section>
+      ${SH ? `<section class="section" id="m-share"><div class="sec-head"><h2>섹터 안 점유율 — 누가 커지고 있나</h2><span class="sub">최근 24개월 · 달마다 · 선에 올리면 자세히</span></div>
+        <div class="panel mwrap" id="m-sh"><div class="msh-ctl"><label class="sel">섹터 <select id="msh-sec">${MM.secs.filter(x => SH.secs[x.id]).map(x => `<option value="${esc(x.id)}">${esc(secName[x.id] || x.id)} (${SH.secs[x.id].length}개)</option>`).join("")}</select></label>
+          <div class="fchips" role="group" aria-label="무엇의 점유율">${SH_MET.map(([k, l]) => `<button type="button" class="fchip" data-shm="${k}">${l}</button>`).join("")}</div></div>
+          <div id="msh-body"></div>
+          ${SH.full < SH.total ? `<p class="small muted">24개월 기록을 받는 중이에요 (${SH.full}개 / ${SH.total}개). 다 모이기 전엔 앞쪽 달이 비어 보일 수 있어요.</p>` : ""}
+          <p class="legend">같은 섹터에서 이 사이트가 추적하는 코인(DefiLlama 수수료 데이터가 있는 코인)끼리 달마다 하루 평균 수수료(또는 위에서 고른 매출·보유자 몫)를 나눈 비율이에요 — 섹터 전체 시장 점유율과는 다를 수 있어요. 최근 12달 수수료가 큰 6개만 선으로 그리고 나머지는 '기타'로 묶었어요. 기록이 있는 코인이 2개 이하인 달은 비워 뒀어요. '최근 3달'은 이번 달(진행 중)을 뺀 끝난 3달 평균, '1년 전'·'2년 전'은 같은 3달 길이의 평균이에요.</p></div>
+        ${SHM ? `<div class="panel">${SHM}<p class="legend">섹터 안 수수료 점유율의 1년 변화(최근 끝난 3달 vs 1년 전 같은 3달)예요. 이름을 누르면 그 섹터 그래프로 바뀌어요.</p></div>` : ""}</section>` : ""}
       <section class="section"><div class="sec-head"><h2>돈이 토큰에 돌아오는 방식 ${tq("arch")}</h2><span class="sub">같은 수수료라도 구조에 따라 토큰 가치가 달라요</span></div>
         <div class="march">${archCount.map(([k, list]) => `<div class="panel"><b>${ARCH[k][0]}</b> <span class="num muted">${list.length}개</span><p class="small muted">${esc(ARCH[k][1])}</p><div class="small">${list.sort((a, b) => b.F - a.F).slice(0, 4).map(r => esc(r.c.b.ko || r.sym)).join(" · ") || "-"}</div></div>`).join("")}</div></section>
       <section class="section" id="m-map-s"><div class="sec-head"><h2>싸고 성장하는 코인 지도</h2><span class="sub">보유자 몫이 있는 코인만 · 점에 올리면 자세히</span></div>
@@ -1309,6 +1443,24 @@
     document.querySelectorAll("[data-ms]").forEach(b => b.addEventListener("click", () => { pref.sort = b.dataset.ms; draw(); }));
     $("m-sec-f").addEventListener("change", e => { pref.sec = e.target.value; draw(); });
     [["m-t150", "t150"], ["m-up", "up"], ["m-major", "major"]].forEach(([id, k]) => $(id).addEventListener("change", e => { pref[k] = e.target.checked; draw(); }));
+    const drawShare = () => {
+      if (!SH) return;
+      const secs = MM.secs.filter(x => SH.secs[x.id]).map(x => x.id);
+      if (!secs.includes(pref.shSec)) pref.shSec = secs[0];
+      if (!SH_MET.some(m => m[0] === pref.shMet)) pref.shMet = "F";
+      $("msh-sec").value = pref.shSec;
+      document.querySelectorAll("[data-shm]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.shm === pref.shMet)));
+      try { const B = shareBody(SH, pref.shSec, pref.shMet, secName);
+        $("msh-body").innerHTML = B.html; if (B.D) shareBind($("msh-body").querySelector(".msh-chart"), SH, B.D, B.met);
+      } catch (e) { console.error(e); $("msh-body").innerHTML = '<div class="small muted">그래프를 그리지 못했어요.</div>'; }
+      saveMPref(pref);
+    };
+    if (SH) {
+      $("msh-sec").addEventListener("change", e => { pref.shSec = e.target.value; drawShare(); });
+      document.querySelectorAll("[data-shm]").forEach(b => b.addEventListener("click", () => { pref.shMet = b.dataset.shm; drawShare(); }));
+      document.querySelectorAll("[data-shsec]").forEach(b => b.addEventListener("click", () => { pref.shSec = b.dataset.shsec; drawShare(); $("m-sh").scrollIntoView({ behavior: "smooth", block: "start" }); }));
+      drawShare();
+    }
     draw(); moneyTip($("m-sec")); if ($("m-map")) moneyTip($("m-map")); moneyTip($("m-yr")); openHash();
   }
 
