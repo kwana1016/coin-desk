@@ -773,3 +773,20 @@ table.peer tr.me td.mn a{color:var(--accent)}
 .linkbtn{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 .linkbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:520px){.msh-r{grid-template-columns:minmax(0,1.4fr) repeat(4,minmax(0,.75fr));font-size:12px}}
+/* 점유율 그래프 — 한 코인만 보기 (선 가까이 hover·이름 hover, 누르면 고정) */
+.msh-lb{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:2px 5px;margin:-2px -5px;color:var(--muted)}
+.msh-lb:hover,.msh-lb.on{color:var(--ink)}
+.msh-lb[aria-pressed="true"]{background:var(--sunk);color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 1px var(--line-strong)}
+.msh-lb:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.msh-hint{margin:-2px 0 4px;min-height:1.2em}
+.chart .shlab.opt{display:none}
+.chart .shl,.chart .shd{transition:opacity .12s}
+.msh-iso .chart .shl:not(.on),.msh-iso .chart .shd:not(.on){opacity:.1}
+.msh-iso .chart .shl.on{stroke-width:3}
+.msh-iso .chart .shlab{display:none}
+.msh-iso .chart .shlab.on{display:inline}
+.msh-iso .msh-lb:not(.on){opacity:.45}
+.msh-iso .msh-r[data-id]:not(.on){opacity:.4}
+.msh-r[data-id]{transition:opacity .12s}
+.msh-iso-tip .msh-tr:not(.on){opacity:.45}
+.msh-tr.on b,.msh-tr.on span:not(.muted){font-weight:700;color:var(--ink)}

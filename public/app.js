@@ -1307,33 +1307,54 @@
       xl += `<text class="axis" x="${X(i).toFixed(1)}" y="${Ht - 7}" text-anchor="${i === S.N - 1 ? "end" : "middle"}">${t}</text>`; });
     const path = s => { let d = "", pen = false; s.sh.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + X(i).toFixed(1) + "," + Y(v).toFixed(1); pen = true; }); return d; };
     const order = D.ser.slice().sort((a, b) => (a.slot ? 7 - a.slot : 0) - (b.slot ? 7 - b.slot : 0)); // 기타 → 6 → … → 1(맨 위)
-    const lines = order.map(s => `<path class="shl s${s.slot}${s.slot ? "" : " etc"}" d="${path(s)}"/>`).join("");
+    const lines = order.map(s => `<path class="shl s${s.slot}${s.slot ? "" : " etc"}" data-id="${esc(s.id)}" d="${path(s)}"/>`).join("");
     // 끝점·직접 라벨 (겹치지 않게 밀어냄)
     // 직접 라벨은 골라서: 끝 점유율이 3% 이상이거나 상위 3개, 최대 5개 (나머지는 범례·표·툴팁으로)
     const ends0 = D.ser.map(s => { let i = s.sh.length - 1; while (i >= 0 && s.sh[i] == null) i--; return i < 0 ? null : { s, i, y: Y(s.sh[i]) }; }).filter(Boolean);
-    const dots = ends0.map(e => `<circle class="shd s${e.s.slot}" cx="${X(e.i).toFixed(1)}" cy="${e.y.toFixed(1)}" r="3.5"/>`).join("");
+    const dots = ends0.map(e => `<circle class="shd s${e.s.slot}" data-id="${esc(e.s.id)}" cx="${X(e.i).toFixed(1)}" cy="${e.y.toFixed(1)}" r="3.5"/>`).join("");
     const ends = ends0.slice().sort((a, b) => b.s.sh[b.i] - a.s.sh[a.i]).filter((e, k) => k < 3 || e.s.sh[e.i] >= 3).slice(0, 5).sort((a, b) => a.y - b.y);
     for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 12) ends[k].ly = (ends[k - 1].ly ?? ends[k - 1].y) + 12;
     ends.forEach(e => { e.ly = Math.min(Ht - B, e.ly ?? e.y); });
     for (let k = ends.length - 2; k >= 0; k--) if (ends[k + 1].ly - ends[k].ly < 12) ends[k].ly = ends[k + 1].ly - 12;
-    const labs = ends.map(e => `<text class="shlab" x="${(X(e.i) + 7).toFixed(1)}" y="${(e.ly + 4).toFixed(1)}">${esc(narrow ? e.s.sym.slice(0, 6) : e.s.sym)} <tspan class="num">${sh1(e.s.sh[e.i])}</tspan></text>`).join("");
+    // 고른 라벨은 겹치지 않게 밀어낸 자리에, 나머지는 숨겨 두었다가 그 코인만 볼 때 제자리에 보여 줌
+    const lab = (e, opt) => `<text class="shlab${opt ? " opt" : ""}" data-id="${esc(e.s.id)}" x="${(X(e.i) + 7).toFixed(1)}" y="${((opt ? e.y : e.ly) + 4).toFixed(1)}">${esc(narrow ? e.s.sym.slice(0, 6) : e.s.sym)} <tspan class="num">${sh1(e.s.sh[e.i])}</tspan></text>`;
+    const labs = ends.map(e => lab(e, false)).join("") + ends0.filter(e => !ends.includes(e)).map(e => lab(e, true)).join("");
     // 달마다 hover 칸 + 세로 기준선
     const bw = pw / (S.N - 1);
     const hits = S.months.map((mo, i) => `<g class="shc" tabindex="0" data-i="${i}"><rect class="hit" x="${(X(i) - bw / 2).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${ph}"/><line class="xh" x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${T}" y2="${T + ph}"/></g>`).join("");
-    return `<div class="chart msh-chart"><svg viewBox="0 0 ${W} ${Ht}" role="img" aria-label="${esc(`섹터 안 ${metLabel} 점유율, 최근 24개월 — 아래 표에 같은 내용`)}">${g}${xl}${lines}${dots}${labs}${hits}</svg><div class="msh-tip" hidden></div></div>`;
+    return `<div class="chart msh-chart"><svg viewBox="0 0 ${W} ${Ht}" data-t="${T}" data-ph="${ph}" data-top="${top}" role="img" aria-label="${esc(`섹터 안 ${metLabel} 점유율, 최근 24개월 — 아래 표에 같은 내용`)}">${g}${xl}${lines}${dots}${labs}${hits}</svg><div class="msh-tip" hidden></div></div>`;
   }
-  function shareBind(root, S, D, metLabel) {
-    const tip = root.querySelector(".msh-tip"); if (!tip) return;
+  // body = 그래프·범례·표를 담은 칸. 선 가까이 올리면(또는 범례·표의 이름에 올리면) 그 코인만 남기고 나머지는 흐리게, 누르면 고정
+  function shareBind(body, S, D, metLabel) {
+    const root = body.querySelector(".msh-chart"), tip = root && root.querySelector(".msh-tip"), svg = root && root.querySelector("svg"); if (!tip || !svg) return;
+    let lock = null, hov = null;
+    const apply = () => { const id = lock || hov; body.classList.toggle("msh-iso", !!id);
+      body.querySelectorAll("[data-id]").forEach(e => e.classList.toggle("on", e.dataset.id === id));
+      body.querySelectorAll(".msh-lb").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === lock)));
+      const hint = body.querySelector(".msh-hint"); if (hint) hint.textContent = lock ? `${(D.ser.find(s => s.id === lock) || {}).name || ""}만 보는 중 — 다시 누르면 전체` : "선 가까이 올리거나 이름을 누르면 그 코인만 보여요"; };
+    const nearest = (i, ev) => { if (!ev || ev.clientY == null) return null; const m = svg.getScreenCTM(); if (!m) return null;
+      const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const p = pt.matrixTransform(m.inverse());
+      const T = +svg.dataset.t, ph = +svg.dataset.ph, top = +svg.dataset.top; let best = null, bd = 14;
+      D.ser.forEach(s => { const v = s.sh[i]; if (v == null) return; const d = Math.abs(T + (1 - v / top) * ph - p.y); if (d < bd) { bd = d; best = s.id; } }); return best; };
     const show = (el, ev) => {
-      const i = +el.dataset.i, mo = S.months[i], rows = D.ser.filter(s => s.sh[i] != null).sort((a, b) => b.sh[i] - a.sh[i]);
-      tip.innerHTML = `<b>${mo.y}년 ${mo.m}월${i === S.N - 1 ? " (진행 중)" : ""}</b>` + (rows.length ? rows.map(s => `<div class="msh-tr"><i class="sw s${s.slot}"></i><span>${esc(s.name)}</span><b class="num">${sh1(s.sh[i])}</b><span class="num muted">${s.v[i] != null ? krUsd(s.v[i] * 30) : "기록 없음"}</span></div>`).join("") : `<div class="muted">기록이 있는 코인이 1개 이하라 점유율을 안 그렸어요</div>`)
+      const i = +el.dataset.i, mo = S.months[i], rows = D.ser.filter(s => s.sh[i] != null).sort((a, b) => b.sh[i] - a.sh[i]), id = lock || hov;
+      tip.innerHTML = `<b>${mo.y}년 ${mo.m}월${i === S.N - 1 ? " (진행 중)" : ""}</b>` + (rows.length ? rows.map(s => `<div class="msh-tr${s.id === id ? " on" : ""}"><i class="sw s${s.slot}"></i><span>${esc(s.name)}</span><b class="num">${sh1(s.sh[i])}</b><span class="num muted">${s.v[i] != null ? krUsd(s.v[i] * 30) : "기록 없음"}</span></div>`).join("") : `<div class="muted">기록이 있는 코인이 1개 이하라 점유율을 안 그렸어요</div>`)
         + `<div class="muted">섹터 합계 한 달 ${metLabel} ${D.tot[i] != null ? krUsd(D.tot[i] * 30) : "-"}</div>`;
+      tip.classList.toggle("msh-iso-tip", !!id);
       tip.hidden = false; const rb = root.getBoundingClientRect(), eb = el.getBoundingClientRect();
       let x = (ev && ev.clientX != null ? ev.clientX : eb.left + eb.width / 2) - rb.left + 14, y = (ev && ev.clientY != null ? ev.clientY : eb.top + 20) - rb.top + 10;
       if (x + tip.offsetWidth > rb.width - 4) x = x - tip.offsetWidth - 28; tip.style.left = Math.max(4, x) + "px"; tip.style.top = Math.max(0, Math.min(y, rb.height - tip.offsetHeight - 4)) + "px";
     };
-    root.querySelectorAll(".shc").forEach(el => { el.addEventListener("pointermove", e => show(el, e)); el.addEventListener("focus", () => show(el));
-      el.addEventListener("pointerleave", () => { tip.hidden = true; }); el.addEventListener("blur", () => { tip.hidden = true; }); });
+    root.querySelectorAll(".shc").forEach(el => {
+      el.addEventListener("pointermove", e => { const h = nearest(+el.dataset.i, e); if (h !== hov) { hov = h; apply(); } show(el, e); });
+      el.addEventListener("click", e => { const h = nearest(+el.dataset.i, e); lock = h && h !== lock ? h : null; hov = null; apply(); show(el, e); });
+      el.addEventListener("focus", () => show(el)); el.addEventListener("blur", () => { tip.hidden = true; }); });
+    svg.addEventListener("pointerleave", () => { tip.hidden = true; if (hov) { hov = null; apply(); } });
+    body.querySelectorAll(".msh-lb, .msh-r[data-id]").forEach(b => {
+      b.addEventListener("pointerenter", () => { hov = b.dataset.id; apply(); }); b.addEventListener("pointerleave", () => { hov = null; apply(); });
+      if (b.classList.contains("msh-lb")) { b.addEventListener("click", () => { lock = lock === b.dataset.id ? null : b.dataset.id; hov = null; apply(); });
+        b.addEventListener("focus", () => { hov = b.dataset.id; apply(); }); b.addEventListener("blur", () => { hov = null; apply(); }); } });
+    apply();
   }
   function shareBody(S, sec, key, secName) {
     const met = (SH_MET.find(m => m[0] === key) || SH_MET[0])[1], D = shareSeries(S, sec, key);
@@ -1346,10 +1367,10 @@
     if (up && up.d1 > 1) say.push(`1년 사이 가장 많이 큰 곳은 <b>${esc(up.name)}</b> <b class="num rise">${ppP(up.d1)}</b>${dn && dn.d1 < -1 && dn !== up ? `, 가장 많이 준 곳은 <b>${esc(dn.name)}</b> <b class="num fall">${ppP(dn.d1)}</b>` : ""}이에요.`);
     if (D.flips) say.push(`24개월 동안 1위가 <b>${D.flips}번</b> 바뀌었어요${D.leaders.length > 1 ? ` (${D.leaders.slice(-4).map(s => esc(s.name)).join(" → ")})` : ""}.`);
     else if (lead) say.push("24개월 내내 1위가 같았어요.");
-    const legend = `<div class="msh-leg">${D.ser.map(s => `<span${s.etc ? ` title="${esc(s.etc.join(", "))}"` : ""}><i class="sw s${s.slot}"></i>${esc(s.name)}</span>`).join("")}</div>`;
+    const legend = `<div class="msh-leg" role="group" aria-label="코인 골라 보기">${D.ser.map(s => `<button type="button" class="msh-lb" data-id="${esc(s.id)}" aria-pressed="false"${s.etc ? ` title="${esc(s.etc.join(", "))}"` : ""}><i class="sw s${s.slot}"></i>${esc(s.name)}</button>`).join("")}</div><div class="tiny muted msh-hint"></div>`;
     const table = `<div class="msh-tbl" role="table" aria-label="${esc(met)} 점유율 표">
       <div class="msh-r msh-h" role="row"><span role="columnheader">코인</span><span role="columnheader">2년 전</span><span role="columnheader">1년 전</span><span role="columnheader">최근 3달</span><span role="columnheader">1년 변화</span></div>
-      ${D.ser.slice().sort((a, b) => (b.now ?? -1) - (a.now ?? -1)).map(s => `<div class="msh-r" role="row"><span role="cell"><i class="sw s${s.slot}"></i>${s.slot ? `<a href="/rank/${encodeURIComponent(s.id)}">${esc(s.name)}</a>` : esc(s.name)}</span><span class="num" role="cell">${s.nb2 && s.y2 != null ? '<span class="tiny muted">없음</span>' : sh1(s.y2)}</span><span class="num" role="cell">${s.nb1 && s.y1 != null ? '<span class="tiny muted">없음</span>' : sh1(s.y1)}</span><span class="num" role="cell"><b>${sh1(s.now)}</b></span><span class="num ${s.d1 > 0.5 ? "rise" : s.d1 < -0.5 ? "fall" : ""}" role="cell">${ppP(s.d1)}</span></div>`).join("")}</div>`;
+      ${D.ser.slice().sort((a, b) => (b.now ?? -1) - (a.now ?? -1)).map(s => `<div class="msh-r" role="row" data-id="${esc(s.id)}"><span role="cell"><i class="sw s${s.slot}"></i>${s.slot ? `<a href="/rank/${encodeURIComponent(s.id)}">${esc(s.name)}</a>` : esc(s.name)}</span><span class="num" role="cell">${s.nb2 && s.y2 != null ? '<span class="tiny muted">없음</span>' : sh1(s.y2)}</span><span class="num" role="cell">${s.nb1 && s.y1 != null ? '<span class="tiny muted">없음</span>' : sh1(s.y1)}</span><span class="num" role="cell"><b>${sh1(s.now)}</b></span><span class="num ${s.d1 > 0.5 ? "rise" : s.d1 < -0.5 ? "fall" : ""}" role="cell">${ppP(s.d1)}</span></div>`).join("")}</div>`;
     return { D, met, html: `${say.length ? `<p class="small msh-say">${say.join(" ")}</p>` : ""}${legend}${shareChart(S, D, met)}${table}` };
   }
   // 모든 섹터에서 1년 사이 점유율(수수료)이 가장 많이 변한 코인
@@ -1452,7 +1473,7 @@
       $("msh-sec").value = pref.shSec;
       document.querySelectorAll("[data-shm]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.shm === pref.shMet)));
       try { const B = shareBody(SH, pref.shSec, pref.shMet, secName);
-        $("msh-body").innerHTML = B.html; if (B.D) shareBind($("msh-body").querySelector(".msh-chart"), SH, B.D, B.met);
+        $("msh-body").classList.remove("msh-iso"); $("msh-body").innerHTML = B.html; if (B.D) shareBind($("msh-body"), SH, B.D, B.met);
       } catch (e) { console.error(e); $("msh-body").innerHTML = '<div class="small muted">그래프를 그리지 못했어요.</div>'; }
       saveMPref(pref);
     };
