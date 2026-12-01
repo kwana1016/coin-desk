@@ -1589,7 +1589,7 @@
     try { INCM = incModel(MM, ICc, ICh); } catch (e) { console.error(e); INCM = {}; }
     // 지난 2년 '보상이 반 넘게 줄었던 때 → 그 뒤 3달 수수료' 모아 보기
     const EVS = Object.values(INCM).filter(o => o.ev), evMed = (() => { const v = EVS.map(o => o.ev.fChg).sort((a, b) => a - b), k = v.length >> 1; return v.length ? (v.length % 2 ? v[k] : (v[k - 1] + v[k]) / 2) : null; })();
-    const GCOINS = Object.values(INCM).filter(o => o.hr && (Math.max(...o.hr.R) > 0 || o.tot > 0)).sort((a, b) => b.lv - a.lv || (b.tot || 0) - (a.tot || 0));
+    const GCOINS = Object.values(INCM).filter(o => o.hr && (Math.max(...o.hr.R) > 0 || o.tot > 0)).sort((a, b) => (b.ev ? 1 : 0) - (a.ev ? 1 : 0) || b.lv - a.lv || (b.tot || 0) - (a.tot || 0)); // 보상 급감 이력이 있는 코인부터
     if (!MM.rows.length) { main().innerHTML = `<header class="head"><div class="eyebrow">돈 버는 코인</div><h1>웹3에서 실제로 돈을 버는 곳</h1></header><div class="empty">DefiLlama 수익 데이터를 받는 중이에요. 몇 시간 안에 채워져요.</div>`; return; }
     const T = MM.tot, top3 = MM.rows.slice().sort((a, b) => b.H - a.H).slice(0, 3), top3H = top3.reduce((s, r) => s + r.H, 0);
     const earners = MM.rows.filter(r => r.H > 0).length;
@@ -1642,7 +1642,7 @@
           <div class="stamp minc-st">${ICc && ICc.t ? `보상 데이터 ${kst(ICc.t)} · DefiLlama 풀 ${ICc.np ? ICc.np.toLocaleString() : "-"}개${Date.now() - ICc.t > 3 * 86400e3 ? " · <b>3일 넘게 안 바뀜</b>" : ""}${ICh && ICh.t ? ` · 2년 기록 ${kst(ICh.t)}` : ""}` : "보상 데이터는 처음 받는 중이에요(매일 밤 PC 브라우저가 계산) — 그 전까지는 ④와 공급 증가로만 판정해요"}</div></div>
         <div class="panel mwrap" id="m-incg"><div class="mini-h">보상 vs 수수료 — 2년</div>
           ${GCOINS.length ? `<p class="small minc-evsum">${EVS.length ? `지난 2년 보상이 3달 새 반 넘게 줄었던 코인 <b>${EVS.length}개</b> 중 <b>${EVS.filter(o => o.ev.fChg <= -0.1).length}개</b>는 그 뒤 3달 수수료가 10% 넘게 빠졌어요 (중간값 <b class="num ${evMed < 0 ? "fall" : "rise"}">${sgnPct(evMed)}</b>).` : "지난 2년 동안 (지금 남아 있는 풀 기준) 보상이 3달 새 반 넘게 줄었던 경우는 아직 안 보여요."}</p>
-          <div class="msh-ctl"><label class="sel">코인 <select id="minc-coin">${GCOINS.map(o => `<option value="${esc(o.sym)}">${esc(o.r.c.b.ko || o.sym)}${o.lv >= 2 ? ` (${INC_LV[o.lv][0]})` : ""}</option>`).join("")}</select></label></div>
+          <div class="msh-ctl"><label class="sel">코인 <select id="minc-coin">${GCOINS.map(o => `<option value="${esc(o.sym)}">${esc(o.r.c.b.ko || o.sym)}${o.ev ? " · 보상 급감 이력" : o.lv >= 2 ? ` (${INC_LV[o.lv][0]})` : ""}</option>`).join("")}</select></label></div>
           <div class="msh-leg"><span><i class="sw s1"></i>수수료 (한 달)</span><span><i class="sw s2"></i>보상 (한 달)</span><span class="msh-dash"><svg width="10" height="14" aria-hidden="true"><line x1="5" y1="0" x2="5" y2="14"/></svg>보상이 반 넘게 줄었던 때</span></div>
           <p class="small msh-say" id="minc-gsay"></p><div id="minc-chart"></div>
           <p class="legend">두 선 모두 한 달 금액(달러)이라 같은 축에 그렸어요. 보상은 그 코인 보상의 대부분을 차지하는 풀들의 일별 기록(예치금 × 보상 APR)을 더한 값이에요. DefiLlama에 지금 남아 있는 풀만 볼 수 있어서 문 닫은 풀의 옛 보상은 빠져요 — 그래서 과거 보상은 실제보다 작게 보일 수 있어요. 2주마다 다시 채워요.</p>` : `<div class="small muted">보상 2년 기록을 채우는 중이에요 — PC 브라우저가 2주마다 DefiLlama 풀 기록을 모아요.</div>`}</div>
