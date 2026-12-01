@@ -1245,6 +1245,20 @@
   }
   // ── 섹터 안 점유율 24개월 (kv feehist 25칸 → FHF) — 같은 섹터 코인끼리 수수료·매출·보유자 몫을 나눠 가진 비율이 달마다 어떻게 바뀌었나 ──
   const SH_COL = 6, SH_MET = [["F", "수수료"], ["R", "매출"], ["H", "보유자 몫"]];
+  // 버튼 아래 한 줄 설명 — 섹터마다 '누가 낸 돈이 어디로 가는지' 예시를 바꿔 보여 줌 (돈 흐름: 손님이 낸 돈 → 프로젝트 몫 → 토큰 몫)
+  function shareWhat(key, secLabel) {
+    const n0 = String(secLabel || "");
+    const ex = /대출/.test(n0) ? ["빌린 사람이 낸 이자 전부", "수수료 중 프로토콜이 떼는 몫 (나머지는 돈을 맡긴 예치자에게)"]
+      : /DEX|선물|거래/.test(n0) ? ["거래할 때 낸 수수료 전부", "수수료 중 프로토콜이 가져간 몫 (나머지는 유동성 공급자에게)"]
+      : /스테이킹/.test(n0) ? ["스테이킹 보상 전부", "수수료 중 프로토콜이 떼는 수수료 (나머지는 맡긴 사람에게)"]
+      : /L1|L2|체인|결제/.test(n0) ? ["체인을 쓰면서 낸 가스비 전부", "수수료 중 소각되거나 체인 운영 쪽이 가져간 몫 (나머지는 검증인에게)"]
+      : /스테이블|RWA/.test(n0) ? ["맡긴 자산에서 나온 이자·수익 전부", "수수료 중 발행사·프로토콜이 가져간 몫"]
+      : ["사용자가 서비스를 쓰며 낸 돈 전부", "수수료 중 프로젝트(프로토콜)가 가져간 몫"];
+    const t = { F: `<b>수수료</b> = 손님이 낸 돈 — ${ex[0]}. <span class="muted">→ 얼마나 많이 쓰이나</span>`,
+      R: `<b>매출</b> = 프로젝트 몫 — ${ex[1]}. <span class="muted">→ 실제로 돈을 버나</span>`,
+      H: `<b>보유자 몫</b> = 토큰에 돌아온 돈 — 매출 중 바이백·소각·분배로 토큰 보유자에게 간 몫. <span class="muted">→ 토큰에 가치가 쌓이나</span>` }[key] || "";
+    return `<div class="msh-flow" aria-hidden="true"><span class="${key === "F" ? "on" : ""}">손님이 낸 돈<small>수수료</small></span><i>→</i><span class="${key === "R" ? "on" : ""}">프로젝트 몫<small>매출</small></span><i>→</i><span class="${key === "H" ? "on" : ""}">토큰 몫<small>보유자 몫</small></span></div><div class="small">${t}</div>`;
+  }
   const ymIdx = f => Math.floor(f / 100) * 12 + (f % 100 - 1);
   const ppP = x => x == null || !isFinite(x) ? "-" : (x > 0 ? "+" : "") + x.toFixed(Math.abs(x) >= 10 ? 0 : 1) + "%p";
   const sh1 = x => x == null || !isFinite(x) ? "-" : (x >= 10 ? x.toFixed(0) : x.toFixed(1)) + "%";
@@ -1425,6 +1439,7 @@
       ${SH ? `<section class="section" id="m-share"><div class="sec-head"><h2>섹터 안 점유율 — 누가 커지고 있나</h2><span class="sub">최근 24개월 · 달마다 · 선에 올리면 자세히</span></div>
         <div class="panel mwrap" id="m-sh"><div class="msh-ctl"><label class="sel">섹터 <select id="msh-sec">${MM.secs.filter(x => SH.secs[x.id]).map(x => `<option value="${esc(x.id)}">${esc(secName[x.id] || x.id)} (${SH.secs[x.id].length}개)</option>`).join("")}</select></label>
           <div class="fchips" role="group" aria-label="무엇의 점유율">${SH_MET.map(([k, l]) => `<button type="button" class="fchip" data-shm="${k}">${l}</button>`).join("")}</div></div>
+          <div class="msh-what" id="msh-what"></div>
           <div id="msh-body"></div>
           ${SH.full < SH.total ? `<p class="small muted">24개월 기록을 받는 중이에요 (${SH.full}개 / ${SH.total}개). 다 모이기 전엔 앞쪽 달이 비어 보일 수 있어요.</p>` : ""}
           <p class="legend">같은 섹터에서 이 사이트가 추적하는 코인(DefiLlama 수수료 데이터가 있는 코인)끼리 달마다 하루 평균 수수료(또는 위에서 고른 매출·보유자 몫)를 나눈 비율이에요 — 섹터 전체 시장 점유율과는 다를 수 있어요. 최근 12달 수수료가 큰 6개만 선으로 그리고 나머지는 '기타'로 묶었어요. 기록이 있는 코인이 2개 이하인 달은 비워 뒀어요. '최근 3달'은 이번 달(진행 중)을 뺀 끝난 3달 평균, '1년 전'·'2년 전'은 같은 3달 길이의 평균이에요.</p></div>
@@ -1472,6 +1487,7 @@
       if (!SH_MET.some(m => m[0] === pref.shMet)) pref.shMet = "F";
       $("msh-sec").value = pref.shSec;
       document.querySelectorAll("[data-shm]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.shm === pref.shMet)));
+      $("msh-what").innerHTML = shareWhat(pref.shMet, secName[pref.shSec] || pref.shSec);
       try { const B = shareBody(SH, pref.shSec, pref.shMet, secName);
         $("msh-body").classList.remove("msh-iso"); $("msh-body").innerHTML = B.html; if (B.D) shareBind($("msh-body"), SH, B.D, B.met);
       } catch (e) { console.error(e); $("msh-body").innerHTML = '<div class="small muted">그래프를 그리지 못했어요.</div>'; }
