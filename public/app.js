@@ -1718,7 +1718,7 @@
       const o = INCM[pref.incCoin], nm = o.r.c.b.ko || o.sym, say = [];
       say.push(`${esc(nm)}: 지금 보상의 ${o.hr.cov != null ? o.hr.cov + "%" : "대부분"}를 차지하는 풀 ${o.hr.np || "-"}개 기준이에요.`);
       if (o.dep != null) say.push(`지금은 수수료 100원당 보상 <b>${dep100(o.dep)}</b>.`);
-      if (o.ev) say.push(`<b>${ymTxt(o.ev.mi)}</b>부터 보상이 3달 새 <b class="num fall">${sgnPct(o.ev.rChg)}</b> 줄자 그 뒤 3달 수수료는 <b class="num ${o.ev.fChg > 0 ? "rise" : "fall"}">${sgnPct(o.ev.fChg)}</b>.`);
+      if (o.ev) say.push(`<b>${ymTxt(o.ev.mi)}</b>부터 보상이 3달 새 <b class="num fall">${Math.round(-o.ev.rChg * 100)}%</b> 줄자 그 뒤 3달 수수료는 <b class="num ${o.ev.fChg > 0 ? "rise" : "fall"}">${sgnPct(o.ev.fChg)}</b>.`);
       if (o.rTrend) say.push(`최근 3달 보상은 그 전 3달보다 <b class="num ${o.rTrend.chg > 0 ? "rise" : "fall"}">${sgnPct(o.rTrend.chg)}</b>${o.rTrend.fChg != null ? `, 수수료는 <b class="num ${o.rTrend.fChg > 0 ? "rise" : "fall"}">${sgnPct(o.rTrend.fChg)}</b>` : ""}.`);
       if (o.merc != null) say.push(`예치자 수익 중 보상 ${Math.round(o.merc * 100)}%.`);
       $("minc-gsay").innerHTML = say.join(" ");
