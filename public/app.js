@@ -1310,7 +1310,8 @@
       if (!(T > 0) || !(A > 0)) continue; nm++;
       list.forEach((x, j) => { const id = ids.has(x.id) ? x.id : "_etc"; add(id, 0, (vals[j] > 0 ? vals[j] : 0) / T * 100); add(id, 1, adj[j] / A * 100); if (vals[j] > 0) { Fs += vals[j]; Rs += Math.min(vals[j], x.t); } });
     }
-    if (!nm || !(Fs > 0) || Rs / Fs < 0.02) return "";
+    if (!nm || !(Fs > 0) || !list.some(x => INCM[x.id] && INCM[x.id].has)) return "";
+    if (Rs / Fs < 0.02) return `<p class="small muted minc-sc">보상만큼 수수료를 빼 봐도 — 이 섹터는 수수료 100원당 보상이 ${dep100(Rs / Fs)}꼴이라 점유율이 거의 그대로예요 ${tq("incent")}</p>`;
     const rows = D.ser.map(s => ({ s, now: (acc[s.id] || [0, 0])[0] / nm, adj: (acc[s.id] || [0, 0])[1] / nm })).sort((a, b) => b.now - a.now);
     const real = rows.filter(x => x.s.slot), l0 = real.slice().sort((a, b) => b.now - a.now)[0], l1 = real.slice().sort((a, b) => b.adj - a.adj)[0];
     const dn = real.slice().sort((a, b) => (a.adj - a.now) - (b.adj - b.now))[0];
