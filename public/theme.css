@@ -804,7 +804,7 @@ table.peer tr.me td.mn a{color:var(--accent)}
 .msh-r.minc-r4{grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,.8fr))}
 .ib{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:5px;line-height:17px;white-space:nowrap;vertical-align:1px}
 .ib0{background:var(--sunk);color:var(--muted)} .ib1{background:var(--neutral-soft);color:var(--neutral)} .ib2{background:var(--warn-soft);color:var(--warn)} .ib3{background:var(--warn);color:var(--paper)}
-.minc-how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0}
+.minc-how{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
 .minc-how>div{background:var(--sunk);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
 .minc-how p{margin:4px 0 0;word-break:keep-all}
 .minc-st{margin:4px 0 10px}
@@ -824,3 +824,20 @@ table.peer tr.me td.mn a{color:var(--accent)}
   .minc-r>span:nth-child(5){grid-column:3;grid-row:1}
   .minc-r>span:nth-child(n+2):nth-child(-n+4){text-align:left}
   .minc-k{display:inline}}
+/* 보상 vs 수수료 2년 (축 하나 · 같은 단위) · 보상 끝나는 날 달력 */
+.chart .icl{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .icl.f{stroke:var(--sh1)} .chart .icl.r{stroke:var(--sh2)}
+.chart .icd{stroke:var(--paper);stroke-width:2} .chart .icd.f{fill:var(--sh1)} .chart .icd.r{fill:var(--sh2)}
+.chart .iclab{fill:var(--ink);font-size:11px;font-family:var(--font-body)} .chart .iclab .num{fill:var(--muted)}
+.chart .icx{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
+.chart .icx-t{fill:var(--muted);font-size:11px;font-family:var(--font-body)}
+.chart .icc{outline:none} .chart .icc:hover .xh,.chart .icc:focus .xh{opacity:1} .chart .icc:focus-visible .hit{stroke:var(--accent);stroke-width:1}
+.minc-chart{position:relative;margin:2px 0 4px} .minc-chart svg{max-height:270px}
+.minc-evsum{margin:0 0 8px;word-break:keep-all}
+.minc-tv summary{cursor:pointer;color:var(--muted);margin:2px 0 6px}
+.msh-leg .msh-dash line{stroke-dasharray:3 3}
+.mcal-r{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13px;word-break:keep-all}
+.mcal-d{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.mcal-r .small{margin-top:2px}
+#m-incc .mini-h{margin-top:8px}
+@media (max-width:520px){.minc-how{grid-template-columns:1fr}.mcal-r{grid-template-columns:80px minmax(0,1fr);gap:8px}}

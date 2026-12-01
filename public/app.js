@@ -1157,7 +1157,7 @@
       <a class="panel mteaser" href="/money"><div class="small muted">추적 중인 코인들의 연 수수료 ${krUsd(MM.tot.F)} 가운데 토큰 보유자에게 돌아가는 몫은 ${krUsd(MM.tot.H)}(${pct0(MM.tot.H / MM.tot.F * 100)})예요.</div>
       <div class="mt-list">${top.map((r, i) => `<span><span class="num muted">${i + 1}</span> <b>${esc(r.c.b.ko || r.sym)}</b> <span class="num">${krUsd(r.H)}</span> <span class="tiny muted">수익률 ${pct0(r.yield)}</span></span>`).join("")}</div></a></section>`;
   }
-  function loadMPref() { const d = { sort: "H", t150: false, up: false, major: false, sec: "", shSec: "", shMet: "F", incSec: "", incAll: false }; try { return Object.assign(d, JSON.parse(localStorage.getItem("moneyPref") || "{}")); } catch (e) { return d; } }
+  function loadMPref() { const d = { sort: "H", t150: false, up: false, major: false, sec: "", shSec: "", shMet: "F", incSec: "", incAll: false, incCoin: "" }; try { return Object.assign(d, JSON.parse(localStorage.getItem("moneyPref") || "{}")); } catch (e) { return d; } }
   function saveMPref(p) { try { localStorage.setItem("moneyPref", JSON.stringify(p)); } catch (e) {} }
   // 실제 코인 하나로 수수료 → 매출 → 보유자 몫을 따라가는 예시
   function moneyExample(MM) {
@@ -1271,17 +1271,46 @@
     if (best) out.past = best;
     return out;
   }
-  function incModel(MM, I) {
+  const sgnPct = x => (x > 0 ? "+" : "") + Math.round(x * 100) + "%";
+  const ymTxt = mi => `${String(Math.floor(mi / 12)).slice(2)}년 ${mi % 12 + 1}월`;
+  // 보상 2년 기록(kv incent_hist)과 수수료 2년 기록(FHF)을 같은 달끼리 맞춰 봄 — 둘 다 달마다 하루 평균 $
+  function incHistEvents(hr, fh) {
+    const f0 = ymIdx(hr.first), n = hr.R.length, last = Math.min(f0 + n - 1, ymIdx(kstYm()) - 1); // 끝난 달까지만
+    const F = mi => { if (!fh || !Array.isArray(fh[1])) return null; const i = mi - ymIdx(fh[0]), v = i >= 0 && i < fh[1].length ? fh[1][i] : null; return v != null && isFinite(v) ? v : null; };
+    const R = mi => { const i = mi - f0; return i >= 0 && i < n && hr.R[i] != null ? hr.R[i] : null; };
+    const mean = (fn, a, b) => { let s = 0; for (let mi = a; mi <= b; mi++) { const v = fn(mi); if (v == null) return null; s += v; } return s / (b - a + 1); };
+    const out = {};
+    const r1 = mean(R, last - 2, last), r0 = mean(R, last - 5, last - 3), q1 = mean(F, last - 2, last), q0 = mean(F, last - 5, last - 3);
+    if (r0 > 0 && r0 * 365 >= 1e6 && r1 != null) out.rTrend = { chg: r1 / r0 - 1, fChg: q0 > 0 && q1 != null ? q1 / q0 - 1 : null };
+    // 지난 2년 중 보상이 (3달 평균으로) 반 넘게 줄었던 때 → 그 뒤 3달 수수료. 보상이 수수료의 5%도 안 되던 때는 뺌
+    let best = null;
+    for (let mi = f0 + 3; mi + 2 <= last; mi++) {
+      const b = mean(R, mi - 3, mi - 1), a = mean(R, mi, mi + 2), fb = mean(F, mi - 3, mi - 1), fa = mean(F, mi, mi + 2);
+      if (!(b > 0) || b * 365 < 1e6 || a == null || a > 0.5 * b || !(fb > 0) || fa == null || b < 0.05 * fb) continue;
+      const e = { mi, rChg: a / b - 1, fChg: fa / fb - 1, rb: b / fb };
+      if (!best || e.rChg < best.rChg) best = e;
+    }
+    if (best) out.ev = best;
+    return out;
+  }
+  function incModel(MM, I, HI) {
     const c = (I && I.c) || {}, H = (I && I.h) || {}, out = {};
     MM.rows.forEach(r => {
       const x = c[r.sym], o = { sym: r.sym, r, has: !!x, top: [] }, why = []; let lv = 0;
-      if (x) Object.assign(o, { inP: x[0], own: x[1], tot: x[2], tvlR: x[3], tvlF: x[4], nR: x[5], top: x[6] || [] });
+      if (x) Object.assign(o, { inP: x[0], own: x[1], tot: x[2], tvlR: x[3], tvlF: x[4], nR: x[5], top: x[6] || [], pay: Array.isArray(x[7]) ? x[7] : null, base: x[8] != null ? x[8] : null });
+      o.merc = o.inP > 0 && o.base != null ? o.inP / (o.inP + o.base) : null; // 예치자가 받는 돈 중 보상 비중 (보상 끊기면 떠날 돈)
+      const hh = HI && HI.m && HI.m[r.sym]; if (hh && Array.isArray(hh[0])) { o.hr = { first: HI.first, R: hh[0], B: hh[1], cov: hh[2], np: hh[3] }; Object.assign(o, incHistEvents(o.hr, FHF[r.sym])); }
       o.dep = x && (x[4] > 0 || x[2] > 0) && r.F > 0 ? x[2] / r.F : null; if (o.dep === undefined) o.dep = null;
       o.earn = x && x[1] > 0 ? r.R - x[1] : null;
       o.pat = r.noScore ? null : incPattern(FHF[r.sym]);
       o.dil = r.c.sg != null && r.mcap ? r.c.sg / 100 * r.mcap : null;
       const up = v => { lv = Math.max(lv, v); };
       if (o.dep != null) { const t = `수수료 100원 벌 때 보상 ${dep100(o.dep)}`; if (o.dep >= 1) { up(3); why.push(`보상이 수수료보다 많아요 — ${t}`); } else if (o.dep >= 0.4) { up(3); why.push(t); } else if (o.dep >= 0.1) { up(2); why.push(t); } else up(1); }
+      if (o.merc != null && o.merc >= 0.6 && o.dep != null && o.dep >= 0.05) { up(2); why.push(`예치자가 받는 돈의 ${Math.round(o.merc * 100)}%가 보상 — 끊기면 예치금이 빠지기 쉬워요`); }
+      if (o.rTrend) { const t = o.rTrend, fq = t.fChg != null ? ` — 같은 기간 수수료 ${sgnPct(t.fChg)}` : "";
+        if (t.chg <= -0.4) { up(2); why.push(`최근 3달 보상이 그 전 3달보다 ${Math.round(-t.chg * 100)}% 줄었어요${fq}`); }
+        else if (t.chg >= 1 && o.dep != null && o.dep >= 0.1) { up(2); why.push(`최근 3달 보상이 그 전 3달의 ${(1 + t.chg).toFixed(1)}배${fq} (늘어난 수수료가 보상 덕일 수 있어요)`); } }
+      if (o.ev) { const e = o.ev; if (e.fChg <= -0.2) up(2); why.push(`${ymTxt(e.mi)}부터 보상이 ${Math.round(-e.rChg * 100)}% 줄자 그 뒤 3달 수수료 ${sgnPct(e.fChg)}`); }
       if (o.pat) {
         if (o.pat.hot) { up(o.dep >= 0.1 ? 3 : 2); why.push(`최근 3달 수수료가 그 전 6달의 ${o.pat.hot.toFixed(1)}배 — 보상·이벤트 때문인지 확인`); }
         if (o.pat.past) { up(2); const mi = o.pat.past.mi; why.push(`${String(Math.floor(mi / 12)).slice(2)}년 ${mi % 12 + 1}월에 반짝(직전 6달의 ${o.pat.past.rise.toFixed(1)}배) → 지금은 그때의 ${Math.round(o.pat.past.left * 100)}%`); }
@@ -1289,7 +1318,7 @@
       }
       // 보상 기록이 두 달 넘게 쌓이면: 지난달보다 보상이 크게 줄었나 (줄어든 뒤 수수료가 따라 빠지는지 볼 때)
       const hm = H[r.sym] ? Object.keys(H[r.sym]).sort() : [];
-      if (hm.length >= 2) { const av = k => { const q = H[r.sym][k]; return q && q[1] ? q[0] / q[1] : null; }, a1 = av(hm[hm.length - 1]), a0 = av(hm[hm.length - 2]);
+      if (hm.length >= 2 && !o.hr) { const av = k => { const q = H[r.sym][k]; return q && q[1] ? q[0] / q[1] : null; }, a1 = av(hm[hm.length - 1]), a0 = av(hm[hm.length - 2]);
         if (a0 > 1e6 && a1 != null) { o.rch = a1 / a0 - 1; if (o.rch <= -0.3) { up(2); why.push(`보상이 지난달보다 ${Math.round(-o.rch * 100)}% 줄었어요 — 수수료가 따라 빠지는지 볼 때`); } else if (o.rch >= 0.5) why.push(`보상이 지난달보다 ${Math.round(o.rch * 100)}% 늘었어요`); } }
       if (o.earn != null && o.earn < 0) { up(2); why.push(r.R > 0 ? `자기 토큰으로 주는 보상(연 ${krUsd(o.own)})이 매출(연 ${krUsd(r.R)})보다 커요` : `매출 없이 자기 토큰 보상만 연 ${krUsd(o.own)} 나가요`); }
       if (o.dil != null && r.c.sg >= 5 && o.dil > Math.max(r.H, 0) * 1.5) { up(2); why.push(`공급이 연 ${r.c.sg.toFixed(0)}% 늘어요(≈${krUsd(o.dil)}어치) — 보유자 몫보다 많아요`); }
@@ -1322,12 +1351,76 @@
       <div class="msh-tbl" role="table" aria-label="보상을 뺀 수수료 점유율"><div class="msh-r minc-r4 msh-h" role="row"><span role="columnheader">코인</span><span role="columnheader">최근 3달</span><span role="columnheader">보상 빼면</span><span role="columnheader">변화</span></div>
       ${rows.map(x => { const dd = x.adj - x.now; return `<div class="msh-r minc-r4" role="row" data-id="${esc(x.s.id)}"><span role="cell"><i class="sw s${x.s.slot}"></i>${esc(x.s.name)}</span><span class="num" role="cell">${sh1(x.now)}</span><span class="num" role="cell"><b>${sh1(x.adj)}</b></span><span class="num ${dd > 0.5 ? "rise" : dd < -0.5 ? "fall" : ""}" role="cell">${ppP(dd)}</span></div>`; }).join("")}</div></div>`;
   }
+  const PAY_L = ["자기 토큰", "체인 토큰", "스테이블코인", "그 밖·모름"];
+  const payTxt = o => o.pay && o.inP > 0 ? PAY_L.map((l, i) => [l, o.pay[i] / o.inP]).filter(x => x[1] >= 0.05).sort((a, b) => b[1] - a[1]).map(([l, v]) => `${l} ${Math.round(v * 100)}%`).join(" · ") : "";
   function incRow(o, secName) {
-    const r = o.r, nm = r.c.b.ko || r.sym, top = (o.top || [])[0];
-    return `<div class="minc-r" role="row"><span class="minc-n" role="cell"><a href="/rank/${encodeURIComponent(r.sym)}">${esc(nm)}</a> <span class="tiny muted">${esc(secName[r.sec] || r.sec)}</span></span>
+    const r = o.r, nm = r.c.b.ko || r.sym, top = (o.top || [])[0], pt = payTxt(o);
+    const det = [top && top[1] > 0 ? `가장 큰 보상: ${esc(top[0])} 연 ${krUsd(top[1])}` : "", pt ? `무엇으로 주나: ${pt}` : "",
+      o.merc != null ? `예치자 수익 중 보상 ${Math.round(o.merc * 100)}%` : "", o.tvlF > 0 && o.tvlR > 0 ? `예치금의 ${pct0(o.tvlR / o.tvlF * 100)}가 보상 받는 중` : ""].filter(Boolean);
+    return `<div class="minc-r" role="row"><span class="minc-n" role="cell"><a href="/rank/${encodeURIComponent(r.sym)}">${esc(nm)}</a> <span class="tiny muted">${esc(secName[r.sec] || r.sec)}</span>${o.hr ? ` <button type="button" class="linkbtn tiny" data-incg="${esc(r.sym)}">2년 그래프</button>` : ""}</span>
       <span class="num" role="cell"><span class="tiny muted minc-k">수수료 </span>${krUsd(r.F)}</span><span class="num" role="cell"><span class="tiny muted minc-k">보상 </span>${o.has && (o.tot > 0 || o.tvlF > 0) ? krUsd(o.tot || 0) : '<span class="muted">-</span>'}</span>
       <span class="num" role="cell"><span class="tiny muted minc-k">100원당 </span>${o.dep != null ? dep100(o.dep) : '<span class="muted">-</span>'}</span><span role="cell">${incBadge(o)}</span>
-      ${o.why.length || top ? `<span class="minc-why small" role="cell">${o.why.map(esc).join(" · ")}${top && top[1] > 0 ? `<span class="tiny muted">${o.why.length ? " · " : ""}가장 큰 보상: ${esc(top[0])} 연 ${krUsd(top[1])}${o.tvlF > 0 && o.tvlR > 0 ? ` · 예치금의 ${pct0(o.tvlR / o.tvlF * 100)}가 보상 받는 중` : ""}</span>` : ""}</span>` : ""}</div>`;
+      ${o.why.length || det.length ? `<span class="minc-why small" role="cell">${o.why.map(esc).join(" · ")}${det.length ? `<span class="tiny muted">${o.why.length ? " · " : ""}${det.join(" · ")}</span>` : ""}</span>` : ""}</div>`;
+  }
+  // 보상 vs 수수료 2년 — 같은 단위(한 달 $)라서 축 하나에 두 선
+  const niceTop = v => { if (!(v > 0)) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(k => k * p).find(x => x >= v) || 10 * p; };
+  function incChart(o) {
+    const hr = o.hr, f0 = ymIdx(hr.first), N = hr.R.length, fh = FHF[o.sym], cur = ymIdx(kstYm());
+    const F = mi => { if (!fh || !Array.isArray(fh[1])) return null; const i = mi - ymIdx(fh[0]), v = i >= 0 && i < fh[1].length ? fh[1][i] : null; return v != null && isFinite(v) ? v * 30 : null; };
+    const rows = Array.from({ length: N }, (_, i) => ({ mi: f0 + i, f: F(f0 + i), r: hr.R[i] != null ? hr.R[i] * 30 : null }));
+    const W = Math.round(Math.min(700, Math.max(320, (window.innerWidth || 700) - 64))), narrow = W < 480;
+    const Ht = narrow ? 220 : 250, L = narrow ? 48 : 58, R = narrow ? 70 : 92, T = 18, B = 24, pw = W - L - R, ph = Ht - T - B;
+    const top = niceTop(Math.max(...rows.flatMap(x => [x.f || 0, x.r || 0]), 1)), X = i => L + i / (N - 1) * pw, Y = v => T + (1 - v / top) * ph;
+    let g = ""; for (let k = 0; k <= 4; k++) { const v = top * k / 4; g += `<line class="grid" x1="${L}" x2="${L + pw}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="axis" x="${L - 5}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${v ? krUsd(v).replace(/ 달러$/, "") : "0"}</text>`; }
+    let xl = "", ly = null; rows.forEach((x, i) => { if ((N - 1 - i) % (narrow ? 6 : 3)) return; const y = Math.floor(x.mi / 12), m = x.mi % 12 + 1;
+      xl += `<text class="axis" x="${X(i).toFixed(1)}" y="${Ht - 7}" text-anchor="${i === N - 1 ? "end" : "middle"}">${x.mi === cur ? "이번 달" : y !== ly ? String(y).slice(2) + "." + m : m + "월"}</text>`; ly = y; });
+    const path = k => { let d = "", pen = false; rows.forEach((x, i) => { const v = x[k]; if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + X(i).toFixed(1) + "," + Y(v).toFixed(1); pen = true; }); return d; };
+    let ev = ""; if (o.ev && o.ev.mi >= f0 && o.ev.mi < f0 + N) { const ex = X(o.ev.mi - f0); ev = `<line class="icx" x1="${ex.toFixed(1)}" x2="${ex.toFixed(1)}" y1="${T}" y2="${T + ph}"/><text class="icx-t" x="${(ex + 4).toFixed(1)}" y="${T - 5}" text-anchor="${ex > L + pw * 0.6 ? "end" : "start"}">보상 ${sgnPct(o.ev.rChg)} → 수수료 ${sgnPct(o.ev.fChg)}</text>`; }
+    const end = k => { for (let i = N - 1; i >= 0; i--) if (rows[i][k] != null) return { i, v: rows[i][k] }; return null; };
+    const ef = end("f"), er = end("r"), labs = [];
+    if (ef) labs.push({ k: "f", y: Y(ef.v), t: "수수료", e: ef }); if (er) labs.push({ k: "r", y: Y(er.v), t: "보상", e: er });
+    labs.sort((a, b) => a.y - b.y); if (labs.length === 2 && labs[1].y - labs[0].y < 24) { const m = (labs[0].y + labs[1].y) / 2; labs[0].y = m - 12; labs[1].y = m + 12; }
+    const lt = labs.map(l => `<circle class="icd ${l.k}" cx="${X(l.e.i).toFixed(1)}" cy="${Y(l.e.v).toFixed(1)}" r="3.5"/><text class="iclab" x="${(X(l.e.i) + 7).toFixed(1)}" y="${(l.y + 4).toFixed(1)}">${l.t} <tspan class="num">${krUsd(l.e.v).replace(/ 달러$/, "")}</tspan></text>`).join("");
+    const bw = pw / (N - 1), hits = rows.map((x, i) => `<g class="icc" tabindex="0" data-i="${i}"><rect class="hit" x="${(X(i) - bw / 2).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${ph}"/><line class="xh" x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${T}" y2="${T + ph}"/></g>`).join("");
+    const nm = o.r.c.b.ko || o.sym;
+    const svg = `<div class="chart minc-chart"><svg viewBox="0 0 ${W} ${Ht}" role="img" aria-label="${esc(`${nm} 한 달 수수료와 보상, 최근 24개월 — 아래 표에 같은 내용`)}">${g}${xl}${ev}<path class="icl f" d="${path("f")}"/><path class="icl r" d="${path("r")}"/>${lt}${hits}</svg><div class="msh-tip" hidden></div></div>`;
+    const tbl = `<details class="minc-tv"><summary class="tiny">표로 보기</summary><div class="msh-tbl"><div class="msh-r minc-r4 msh-h"><span>달</span><span>수수료</span><span>보상</span><span>100원당</span></div>${rows.slice().reverse().map(x => `<div class="msh-r minc-r4"><span>${ymTxt(x.mi)}</span><span class="num">${x.f != null ? krUsd(x.f) : "-"}</span><span class="num">${x.r != null ? krUsd(x.r) : "-"}</span><span class="num">${x.f > 0 && x.r != null ? dep100(x.r / x.f) : "-"}</span></div>`).join("")}</div></details>`;
+    return { html: svg + tbl, rows };
+  }
+  function incChartBind(box, rows) {
+    const root = box.querySelector(".minc-chart"), tip = root && root.querySelector(".msh-tip"); if (!tip) return;
+    const show = (el, ev) => { const x = rows[+el.dataset.i];
+      tip.innerHTML = `<b>${ymTxt(x.mi)}${+el.dataset.i === rows.length - 1 ? " (진행 중)" : ""}</b><div class="msh-tr"><i class="sw s1"></i><span>수수료</span><b class="num">${x.f != null ? krUsd(x.f) : "-"}</b><span></span></div><div class="msh-tr"><i class="sw s2"></i><span>보상</span><b class="num">${x.r != null ? krUsd(x.r) : "-"}</b><span></span></div>${x.f > 0 && x.r != null ? `<div class="muted">수수료 100원당 보상 ${dep100(x.r / x.f)}</div>` : ""}`;
+      tip.hidden = false; const rb = root.getBoundingClientRect(), eb = el.getBoundingClientRect();
+      let px = (ev && ev.clientX != null ? ev.clientX : eb.left + eb.width / 2) - rb.left + 14, py = (ev && ev.clientY != null ? ev.clientY : eb.top + 20) - rb.top + 10;
+      if (px + tip.offsetWidth > rb.width - 4) px = px - tip.offsetWidth - 28; tip.style.left = Math.max(4, px) + "px"; tip.style.top = Math.max(0, Math.min(py, rb.height - tip.offsetHeight - 4)) + "px"; };
+    root.querySelectorAll(".icc").forEach(el => { el.addEventListener("pointermove", e => show(el, e)); el.addEventListener("focus", () => show(el)); el.addEventListener("blur", () => { tip.hidden = true; }); });
+    root.querySelector("svg").addEventListener("pointerleave", () => { tip.hidden = true; });
+  }
+  // 보상 끝나는 날 달력 (kv incent_cal — 예약 작업 '보상 일정 조사'가 월·목에 웹에서 찾아 씀)
+  const CAL_KIND = { points: "포인트", emission: "토큰 발행", program: "보상 프로그램", airdrop: "에어드랍", unlock: "언락", other: "기타" };
+  function incCal(cal) {
+    const ev = (cal && Array.isArray(cal.ev) ? cal.ev : []).filter(e => e && e.sym && e.what), now = Date.now();
+    if (!ev.length) return `<div class="small muted">${cal ? "지금 확인된 보상 종료 일정이 없어요." : "보상 일정은 AI가 월·목요일에 웹에서 찾아 채워요 — 첫 조사 전이에요."}</div>`;
+    const today = Date.parse(new Date(now + 9 * 3600e3).toISOString().slice(0, 10) + "T00:00:00+09:00");
+    const dd = e => /^\d{4}-\d{2}-\d{2}$/.test(e.end || "") ? Math.round((Date.parse(e.end + "T00:00:00+09:00") - today) / 86400e3) : null;
+    const L = ev.map(e => ({ e, d: dd(e) })), soon = L.filter(x => x.d != null && x.d >= 0 && x.d <= 180).sort((a, b) => a.d - b.d),
+      open = L.filter(x => (x.d == null || x.d > 180) && !/끝남|종료/.test(x.e.status || "")), done = L.filter(x => x.d != null && x.d < 0 && x.d >= -200).sort((a, b) => b.d - a.d);
+    const nm = s => (INCM[s] && INCM[s].r.c.b.ko) || s;
+    // 끝난 뒤 수수료: 끝난 달 다음 달부터(최대 3달, 끝난 달만) vs 끝나기 전 3달
+    const after = e => { const fh = FHF[e.sym]; if (!fh || !Array.isArray(fh[1]) || !e.end) return ""; const d = new Date(Date.parse(e.end + "T00:00:00+09:00") + 9 * 3600e3), em = d.getUTCFullYear() * 12 + d.getUTCMonth(), cur = ymIdx(kstYm());
+      const v = mi => { const i = mi - ymIdx(fh[0]), x = i >= 0 && i < fh[1].length ? fh[1][i] : null; return x != null && isFinite(x) ? x : null; };
+      const pre = [em - 3, em - 2, em - 1].map(v), post = [em + 1, em + 2, em + 3].filter(mi => mi < cur).map(v);
+      if (pre.some(x => x == null) || !post.length || post.some(x => x == null)) return "";
+      const a = pre.reduce((p, q) => p + q, 0) / 3, b = post.reduce((p, q) => p + q, 0) / post.length; if (!(a > 0)) return "";
+      const c = b / a - 1; return `<div class="small"><b class="num ${c > 0.05 ? "rise" : c < -0.05 ? "fall" : ""}">끝난 뒤 수수료 ${sgnPct(c)}</b> <span class="tiny muted">(끝나기 전 3달 vs 뒤 ${post.length}달)</span></div>`; };
+    const src = e => (Array.isArray(e.src) ? e.src : []).filter(x => x && /^https:\/\//.test(x.u || "")).slice(0, 2).map(x => `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t || "출처")}</a>`).join(" · ");
+    const row = x => { const e = x.e, d = x.d;
+      const badge = d == null ? `<span class="ib ib1">${esc(e.endTxt || "끝 미정")}</span>` : d >= 0 ? `<span class="ib ${d <= 30 ? "ib3" : "ib2"}">${d === 0 ? "오늘" : "D-" + d}</span>` : `<span class="ib ib0">끝남</span>`;
+      return `<div class="mcal-r"><span class="mcal-d">${badge}<span class="tiny muted">${esc(e.end || "")}</span></span><span><b><a href="/rank/${encodeURIComponent(e.sym)}">${esc(nm(e.sym))}</a></b> <span class="tag">${esc(CAL_KIND[e.kind] || "기타")}</span> ${esc(e.name || "")}
+        <div class="small">${esc(e.what)}</div>${e.effect || e.size ? `<div class="tiny muted">${[e.size ? "규모 " + esc(e.size) : "", e.effect ? esc(e.effect) : ""].filter(Boolean).join(" · ")}</div>` : ""}${d != null && d < 0 ? after(e) : ""}${src(e) ? `<div class="tiny">${src(e)}</div>` : ""}</span></div>`; };
+    const grp = (t, a) => a.length ? `<div class="mini-h">${t}</div>${a.map(row).join("")}` : "";
+    return grp("곧 끝나요", soon) + grp("진행 중 · 끝나는 날 미정", open) + grp("최근에 끝났어요 — 그 뒤 수수료는?", done) || '<div class="small muted">지금 확인된 보상 종료 일정이 없어요.</div>';
   }
   // ── 섹터 안 점유율 24개월 (kv feehist 25칸 → FHF) — 같은 섹터 코인끼리 수수료·매출·보유자 몫을 나눠 가진 비율이 달마다 어떻게 바뀌었나 ──
   const SH_COL = 6, SH_MET = [["F", "수수료"], ["R", "매출"], ["H", "보유자 몫"]];
@@ -1492,7 +1585,11 @@
     const [d, FH, IC] = await Promise.all([get("/api/sectors"), feeHist(), get("/api/incent").catch(() => null)]);
     const M = sectorModel(d);
     const MM = moneyModel(M, FH), secName = Object.fromEntries(Object.values(M.sec).map(s => [s.id, s.name]));
-    try { INCM = incModel(MM, IC); } catch (e) { console.error(e); INCM = {}; }
+    const ICc = IC && "cur" in IC ? IC.cur : IC, ICh = IC && IC.hist || null, ICal = IC && "cal" in IC ? IC.cal : null;
+    try { INCM = incModel(MM, ICc, ICh); } catch (e) { console.error(e); INCM = {}; }
+    // 지난 2년 '보상이 반 넘게 줄었던 때 → 그 뒤 3달 수수료' 모아 보기
+    const EVS = Object.values(INCM).filter(o => o.ev), evMed = (() => { const v = EVS.map(o => o.ev.fChg).sort((a, b) => a - b), k = v.length >> 1; return v.length ? (v.length % 2 ? v[k] : (v[k - 1] + v[k]) / 2) : null; })();
+    const GCOINS = Object.values(INCM).filter(o => o.hr && (Math.max(...o.hr.R) > 0 || o.tot > 0)).sort((a, b) => b.lv - a.lv || (b.tot || 0) - (a.tot || 0));
     if (!MM.rows.length) { main().innerHTML = `<header class="head"><div class="eyebrow">돈 버는 코인</div><h1>웹3에서 실제로 돈을 버는 곳</h1></header><div class="empty">DefiLlama 수익 데이터를 받는 중이에요. 몇 시간 안에 채워져요.</div>`; return; }
     const T = MM.tot, top3 = MM.rows.slice().sort((a, b) => b.H - a.H).slice(0, 3), top3H = top3.reduce((s, r) => s + r.H, 0);
     const earners = MM.rows.filter(r => r.H > 0).length;
@@ -1537,15 +1634,25 @@
           <p class="legend">같은 섹터에서 이 사이트가 추적하는 코인(DefiLlama 수수료 데이터가 있는 코인)끼리 달마다 하루 평균 수수료(또는 위에서 고른 매출·보유자 몫)를 나눈 비율이에요 — 섹터 전체 시장 점유율과는 다를 수 있어요. 최근 12달 수수료가 큰 6개만 선으로 그리고 나머지는 '기타'로 묶었어요. 기록이 있는 코인이 2개 이하인 달은 비워 뒀어요. '최근 3달'은 이번 달(진행 중)을 뺀 끝난 3달 평균, '1년 전'·'2년 전'은 같은 3달 길이의 평균이에요.</p></div>
         ${SHM ? `<div class="panel">${SHM}<p class="legend">섹터 안 수수료 점유율의 1년 변화(최근 끝난 3달 vs 1년 전 같은 3달)예요. '새로 등장'은 1년 전엔 수수료 기록이 없던 코인(그사이 출시됐거나 DefiLlama가 집계를 시작함)이에요. 코인이 2~3개뿐인 섹터는 한 코인이 늘면 다른 코인이 그만큼 줄어 크게 흔들려요. 이름을 누르면 그 섹터 그래프로 바뀌어요.</p></div>` : ""}</section>` : ""}
       <section class="section" id="m-inc"><div class="sec-head"><h2>인센티브 체크 — 보상 빼면 남는 돈</h2><span class="sub">보상으로 부풀린 수수료인지 ${tq("incent")}</span></div>
-        <div class="panel mwrap"><p class="small">프로젝트나 체인이 토큰·스테이블코인을 <b>보상</b>으로 얹어 주면 예치금·거래량·수수료가 같이 커져요. 보상이 끝나면 사람들이 떠나서 수수료가 쭉 빠지는 경우가 많아요. 그래서 세 가지를 같이 봐요.</p>
+        <div class="panel mwrap"><p class="small">프로젝트나 체인이 토큰·스테이블코인을 <b>보상</b>으로 얹어 주면 예치금·거래량·수수료가 같이 커져요. 보상이 끝나면 사람들이 떠나서 수수료가 쭉 빠지는 경우가 많아요. 그래서 네 가지를 같이 봐요.</p>
           <div class="minc-how"><div><b>① 보상 의존도</b><span class="tiny muted">1년 보상 ÷ 1년 수수료</span><p class="small">수수료 100원 벌 때 보상을 몇 원 뿌리나. 40원 넘으면 높음, 100원 넘으면 돈 주고 산 수요예요.</p></div>
-            <div><b>② 보상 빼고 남는 돈</b><span class="tiny muted">매출 − 자기 토큰 보상</span><p class="small">DefiLlama가 '순이익(Earnings)'이라 부르는 개념이에요. 마이너스면 버는 것보다 뿌리는 게 많아요.</p></div>
-            <div><b>③ 반짝 후 급락 이력</b><span class="tiny muted">24개월 수수료 모양</span><p class="small">짧게 3배 넘게 뛰었다가 정점의 40% 아래로 빠진 적이 있나. 보상·포인트·에어드랍 시즌 뒤에 흔한 모양이에요.</p></div></div>
-          <div class="stamp minc-st">${IC && IC.t ? `보상 데이터 ${kst(IC.t)} · DefiLlama 풀 ${IC.np ? IC.np.toLocaleString() : "-"}개${Date.now() - IC.t > 3 * 86400e3 ? " · <b>3일 넘게 안 바뀜</b>" : ""}` : "보상 데이터는 처음 받는 중이에요(매일 밤 PC 브라우저가 계산) — 그 전까지는 ③과 공급 증가로만 판정해요"}</div>
+            <div><b>② 누가·무엇으로 주나</b><span class="tiny muted">자기 토큰 · 체인 토큰 · 스테이블코인</span><p class="small">자기 토큰이면 보유자가 희석되고, 체인·후원사 돈이면 끝나는 날을 남이 정해요. 매출 − 자기 토큰 보상이 마이너스면 버는 것보다 뿌리는 게 많아요.</p></div>
+            <div><b>③ 용병 자본 비율</b><span class="tiny muted">예치자 수익 중 보상 비중</span><p class="small">예치자가 받는 돈의 절반 넘게가 보상이면, 보상이 끊기는 순간 그 돈은 더 좋은 곳으로 떠나기 쉬워요.</p></div>
+            <div><b>④ 2년 기록</b><span class="tiny muted">보상 vs 수수료 · 반짝 후 급락</span><p class="small">보상이 줄었을 때 수수료가 따라 빠졌는지, 수수료가 짧게 3배 넘게 뛰었다가 정점의 40% 아래로 빠진 적 있는지 봐요.</p></div></div>
+          <div class="stamp minc-st">${ICc && ICc.t ? `보상 데이터 ${kst(ICc.t)} · DefiLlama 풀 ${ICc.np ? ICc.np.toLocaleString() : "-"}개${Date.now() - ICc.t > 3 * 86400e3 ? " · <b>3일 넘게 안 바뀜</b>" : ""}${ICh && ICh.t ? ` · 2년 기록 ${kst(ICh.t)}` : ""}` : "보상 데이터는 처음 받는 중이에요(매일 밤 PC 브라우저가 계산) — 그 전까지는 ④와 공급 증가로만 판정해요"}</div></div>
+        <div class="panel mwrap" id="m-incg"><div class="mini-h">보상 vs 수수료 — 2년</div>
+          ${GCOINS.length ? `<p class="small minc-evsum">${EVS.length ? `지난 2년 보상이 3달 새 반 넘게 줄었던 코인 <b>${EVS.length}개</b> 중 <b>${EVS.filter(o => o.ev.fChg <= -0.1).length}개</b>는 그 뒤 3달 수수료가 10% 넘게 빠졌어요 (중간값 <b class="num ${evMed < 0 ? "fall" : "rise"}">${sgnPct(evMed)}</b>).` : "지난 2년 동안 (지금 남아 있는 풀 기준) 보상이 3달 새 반 넘게 줄었던 경우는 아직 안 보여요."}</p>
+          <div class="msh-ctl"><label class="sel">코인 <select id="minc-coin">${GCOINS.map(o => `<option value="${esc(o.sym)}">${esc(o.r.c.b.ko || o.sym)}${o.lv >= 2 ? ` (${INC_LV[o.lv][0]})` : ""}</option>`).join("")}</select></label></div>
+          <div class="msh-leg"><span><i class="sw s1"></i>수수료 (한 달)</span><span><i class="sw s2"></i>보상 (한 달)</span><span class="msh-dash"><svg width="10" height="14" aria-hidden="true"><line x1="5" y1="0" x2="5" y2="14"/></svg>보상이 반 넘게 줄었던 때</span></div>
+          <p class="small msh-say" id="minc-gsay"></p><div id="minc-chart"></div>
+          <p class="legend">두 선 모두 한 달 금액(달러)이라 같은 축에 그렸어요. 보상은 그 코인 보상의 대부분을 차지하는 풀들의 일별 기록(예치금 × 보상 APR)을 더한 값이에요. DefiLlama에 지금 남아 있는 풀만 볼 수 있어서 문 닫은 풀의 옛 보상은 빠져요 — 그래서 과거 보상은 실제보다 작게 보일 수 있어요. 2주마다 다시 채워요.</p>` : `<div class="small muted">보상 2년 기록을 채우는 중이에요 — PC 브라우저가 2주마다 DefiLlama 풀 기록을 모아요.</div>`}</div>
+        <div class="panel mwrap" id="m-incc"><div class="mini-h">보상 끝나는 날</div>${incCal(ICal)}
+          <p class="legend">AI가 월·목요일에 공식 블로그·문서·뉴스에서 보상 프로그램·포인트 시즌·발행 감소 일정을 찾아 정리해요${ICal && ICal.t ? ` (마지막 조사 ${kst(ICal.t)})` : ""}. 날짜는 바뀔 수 있으니 출처를 꼭 확인하세요. '끝난 뒤 수수료'는 끝난 달 다음 달부터의 하루 평균 수수료를 끝나기 전 3달과 비교했어요.</p></div>
+        <div class="panel mwrap"><div class="mini-h">코인별 판정</div>
           <div class="msh-ctl"><label class="sel">섹터 <select id="minc-sec"><option value="">전체</option>${MM.secs.map(x => `<option value="${esc(x.id)}">${esc(secName[x.id] || x.id)}</option>`).join("")}</select></label>
             <div class="fchips" role="group" aria-label="어떤 코인을 볼지"><button type="button" class="fchip" data-incf="0">주의·높음만</button><button type="button" class="fchip" data-incf="1">전체</button></div></div>
           <div class="minc-tbl" role="table" aria-label="인센티브 체크 표" id="minc-list"></div>
-          <p class="legend">'보상'은 DefiLlama 풀 데이터의 보상 수익률(APR)을 1년치 달러로 바꾼 값이에요 — 그 프로토콜 풀에서 나가는 보상(어느 토큰이든, 체인·파트너가 대신 내 주는 것 포함) + 다른 곳에서 그 코인 토큰으로 준 보상. ②에는 자기 토큰으로 준 것만 넣어요. 포인트·에어드랍 기대, 거래 보상(트레이딩 리워드)은 숫자로 안 잡혀서 ③(반짝 후 급락)과 공급 증가로 보완해요. 에어로드롬처럼 DefiLlama 풀에 보상이 안 잡히는 곳도 있어요. 보상 기록은 이번 달부터 달마다 쌓여서, 몇 달 뒤엔 '보상이 줄었을 때 수수료가 따라 빠졌나'도 보여 줘요. 투자 권유가 아니에요.</p></div></section>
+          <p class="legend">'보상'은 DefiLlama 풀 데이터의 보상 수익률(APR)을 1년치 달러로 바꾼 값이에요 — 그 프로토콜 풀에서 나가는 보상(어느 토큰이든, 체인·파트너가 대신 내 주는 것 포함) + 다른 곳에서 그 코인 토큰으로 준 보상. '무엇으로 주나'는 그 프로토콜 풀 보상을 보상 토큰으로 나눈 비율이에요(스테이블코인은 발행사·프로토콜 금고·후원사가 내는 돈). '예치자 수익 중 보상'은 풀 예치자가 받는 돈(거래 수수료·이자 + 보상) 중 보상 몫이에요. 포인트·에어드랍 기대, 거래 보상(트레이딩 리워드)은 숫자로 안 잡혀서 '보상 끝나는 날'과 2년 기록으로 보완해요. 에어로드롬처럼 DefiLlama 풀에 보상이 안 잡히는 곳도 있어요. 투자 권유가 아니에요.</p></div></section>
       <section class="section"><div class="sec-head"><h2>돈이 토큰에 돌아오는 방식 ${tq("arch")}</h2><span class="sub">같은 수수료라도 구조에 따라 토큰 가치가 달라요</span></div>
         <div class="march">${archCount.map(([k, list]) => `<div class="panel"><b>${ARCH[k][0]}</b> <span class="num muted">${list.length}개</span><p class="small muted">${esc(ARCH[k][1])}</p><div class="small">${list.sort((a, b) => b.F - a.F).slice(0, 4).map(r => esc(r.c.b.ko || r.sym)).join(" · ") || "-"}</div></div>`).join("")}</div></section>
       <section class="section" id="m-map-s"><div class="sec-head"><h2>싸고 성장하는 코인 지도</h2><span class="sub">보유자 몫이 있는 코인만 · 점에 올리면 자세히</span></div>
@@ -1605,6 +1712,21 @@
         + (list.length ? `<div class="minc-r minc-h" role="row"><span role="columnheader">코인</span><span role="columnheader">연 수수료</span><span role="columnheader">연 보상</span><span role="columnheader">수수료 100원당 보상</span><span role="columnheader">판정</span></div>${list.map(o => incRow(o, secName)).join("")}` : `<div class="small muted">${pref.incAll ? "판단할 재료가 있는 코인이 없어요." : "주의·높음인 코인이 없어요 — '전체'를 눌러 보세요."}</div>`);
       saveMPref(pref);
     };
+    const drawIncG = () => {
+      const sel = $("minc-coin"); if (!sel) return;
+      if (!GCOINS.some(o => o.sym === pref.incCoin)) pref.incCoin = GCOINS[0].sym; sel.value = pref.incCoin;
+      const o = INCM[pref.incCoin], nm = o.r.c.b.ko || o.sym, say = [];
+      say.push(`${esc(nm)}: 지금 보상의 ${o.hr.cov != null ? o.hr.cov + "%" : "대부분"}를 차지하는 풀 ${o.hr.np || "-"}개 기준이에요.`);
+      if (o.dep != null) say.push(`지금은 수수료 100원당 보상 <b>${dep100(o.dep)}</b>.`);
+      if (o.ev) say.push(`<b>${ymTxt(o.ev.mi)}</b>부터 보상이 3달 새 <b class="num fall">${sgnPct(o.ev.rChg)}</b> 줄자 그 뒤 3달 수수료는 <b class="num ${o.ev.fChg > 0 ? "rise" : "fall"}">${sgnPct(o.ev.fChg)}</b>.`);
+      if (o.rTrend) say.push(`최근 3달 보상은 그 전 3달보다 <b class="num ${o.rTrend.chg > 0 ? "rise" : "fall"}">${sgnPct(o.rTrend.chg)}</b>${o.rTrend.fChg != null ? `, 수수료는 <b class="num ${o.rTrend.fChg > 0 ? "rise" : "fall"}">${sgnPct(o.rTrend.fChg)}</b>` : ""}.`);
+      if (o.merc != null) say.push(`예치자 수익 중 보상 ${Math.round(o.merc * 100)}%.`);
+      $("minc-gsay").innerHTML = say.join(" ");
+      try { const C = incChart(o); $("minc-chart").innerHTML = C.html; incChartBind($("minc-chart"), C.rows); } catch (e) { console.error(e); $("minc-chart").innerHTML = '<div class="small muted">그래프를 그리지 못했어요.</div>'; }
+      saveMPref(pref);
+    };
+    if ($("minc-coin")) { $("minc-coin").addEventListener("change", e => { pref.incCoin = e.target.value; drawIncG(); }); drawIncG(); }
+    $("minc-list") && $("minc-list").addEventListener("click", e => { const b = e.target.closest("[data-incg]"); if (!b || !$("minc-coin")) return; pref.incCoin = b.dataset.incg; drawIncG(); $("m-incg").scrollIntoView({ behavior: "smooth", block: "start" }); });
     if ($("minc-sec")) {
       $("minc-sec").addEventListener("change", e => { pref.incSec = e.target.value; drawInc(); });
       document.querySelectorAll("[data-incf]").forEach(b => b.addEventListener("click", () => { pref.incAll = b.dataset.incf === "1"; drawInc(); }));
