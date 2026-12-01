@@ -766,13 +766,13 @@ table.peer tr.me td.mn a{color:var(--accent)}
 .msh-tr{display:grid;grid-template-columns:14px minmax(0,1fr) auto auto;gap:6px;align-items:center}
 .msh-tr .num.muted{font-size:11px}
 .msh-tbl{display:flex;flex-direction:column;margin-top:6px;font-size:13px}
-.msh-r{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,.8fr));gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.msh-r{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(5,minmax(0,.75fr));gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
 .msh-r>span:first-child{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .msh-r>span:not(:first-child){text-align:right}
 .msh-h{color:var(--muted);font-size:12px;border-top:0}
 .linkbtn{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 .linkbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media (max-width:520px){.msh-r{grid-template-columns:minmax(0,1.4fr) repeat(4,minmax(0,.75fr));font-size:12px}}
+@media (max-width:520px){.msh-r{grid-template-columns:minmax(0,1.3fr) repeat(5,minmax(0,.7fr));font-size:12px;gap:4px}}
 /* 점유율 그래프 — 한 코인만 보기 (선 가까이 hover·이름 hover, 누르면 고정) */
 .msh-lb{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:2px 5px;margin:-2px -5px;color:var(--muted)}
 .msh-lb:hover,.msh-lb.on{color:var(--ink)}
@@ -797,3 +797,30 @@ table.peer tr.me td.mn a{color:var(--accent)}
 .msh-flow span small{font-size:10px;opacity:.85}
 .msh-flow span.on{border-color:var(--accent);color:var(--ink);font-weight:700;background:var(--paper)}
 .msh-flow i{font-style:normal;color:var(--line-strong)}
+/* 인센티브(보상) 체크 — 점선 = 보상 의존 높음, 배지는 글자 + ⚠ (색만으로 구분하지 않음) */
+.shl.inc{stroke-dasharray:6 4}
+.msh-dash{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+.msh-dash line{stroke:var(--muted);stroke-width:2;stroke-dasharray:6 4}
+.msh-r.minc-r4{grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,.8fr))}
+.ib{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:5px;line-height:17px;white-space:nowrap;vertical-align:1px}
+.ib0{background:var(--sunk);color:var(--muted)} .ib1{background:var(--neutral-soft);color:var(--neutral)} .ib2{background:var(--warn-soft);color:var(--warn)} .ib3{background:var(--warn);color:var(--paper)}
+.minc-how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0}
+.minc-how>div{background:var(--sunk);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.minc-how p{margin:4px 0 0;word-break:keep-all}
+.minc-st{margin:4px 0 10px}
+.minc-sum{margin:0 0 6px;line-height:1.9}
+.minc-tbl{display:flex;flex-direction:column;font-size:13px}
+.minc-r{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,.8fr)) 70px;gap:4px 8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.minc-r>span:nth-child(n+2):nth-child(-n+5){text-align:right}
+.minc-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.minc-why{grid-column:1/-1;color:var(--muted);word-break:keep-all;line-height:1.5}
+.minc-h{color:var(--muted);font-size:12px;border-top:0;padding-top:0}
+.minc-k{display:none}
+.minc-sc{margin-top:14px;padding-top:10px;border-top:1px dashed var(--line-strong)}
+@media (max-width:640px){.minc-how{grid-template-columns:1fr}
+  .minc-h{display:none}
+  .minc-r{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .minc-n{grid-column:1/3;grid-row:1}
+  .minc-r>span:nth-child(5){grid-column:3;grid-row:1}
+  .minc-r>span:nth-child(n+2):nth-child(-n+4){text-align:left}
+  .minc-k{display:inline}}

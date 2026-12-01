@@ -9,6 +9,7 @@ import { watchMarket, watchBithumb, watchBinance, maybeRanks, maybeSeed, rankNow
 import { snapPerf, apiPerf, watchFees, watchUnlocks, watchFeeHist, apiFeeHist } from "./extra.js";
 import { watchMarketX } from "./upbitx.js";
 import { watchRadar, apiRadar } from "./radar.js";
+import { apiIncent, putIncent } from "./incent.js";
 
 // 두 번째 cron (섹터 순위판용): 5분마다 3·8·13…분에 한 가지씩 — 첫 번째 cron과 CPU 한도를 나눠 쓰지 않는다
 const CRON2 = "3-58/5 * * * *";
@@ -23,7 +24,7 @@ function rowsToJson(rows, key = "r") {
   return "[" + rows.map(x => `{"id":${JSON.stringify(x.id)},"ts":${Number(x.ts)},"${key}":${x.json}}`).join(",") + "]";
 }
 
-async function api(url, env, ctx) {
+async function api(url, env, ctx, request) {
   const p = url.pathname.replace(/\/+$/, "");
   const db = env.DB;
   if (p === "/api/latest") {
@@ -90,6 +91,8 @@ async function api(url, env, ctx) {
   // 수수료 흐름 한 칸 실행 (cron과 같은 규칙: 받을 때가 된 코인 2개만, 없으면 아무것도 안 함)
   if (p === "/api/feehist-now") return new Response(JSON.stringify({ ran: await watchFeeHist(env) }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   if (p === "/api/radar") return json(await apiRadar(db));
+  if (p === "/api/incent") return json(await apiIncent(db));
+  if (p === "/api/incent-put") return putIncent(request, env); // 사용자 PC 브라우저가 하루 1번 보냄 (열쇠 필요)
   // 내러티브 레이더 한 칸 실행 (cron과 같은 규칙: 할 때가 된 일만 하고, 아니면 아무것도 안 함)
   if (p === "/api/radar-now") return new Response(JSON.stringify(await watchRadar(env)), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   if (p === "/api/rank-now") return new Response(JSON.stringify(await rankNow(env)), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -161,7 +164,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
-      try { return await api(url, env, ctx); }
+      try { return await api(url, env, ctx, request); }
       catch (e) { return json(JSON.stringify({ error: "server", message: String(e && e.message || e).slice(0, 200) }), 500); }
     }
     // 정적 파일에 없는 경로: 페이지 주소면 app.html(200), 아니면 app.html(404) — 화면은 app.js가 그린다
